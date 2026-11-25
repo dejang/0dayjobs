@@ -1,0 +1,13 @@
+[package]
+name = "scout"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+reqwest = { workspace = true }
+thiserror = { workspace = true }
+serde = { workspace = true, features = ["derive"]}
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"]}
+flate2 = "1.1.11"
+serde_json.workspace = true
+urlencoding = "2.1.3"
