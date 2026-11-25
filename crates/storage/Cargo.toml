@@ -1,0 +1,28 @@
+[package]
+name = "storage"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+chrono.workspace = true
+diesel.workspace = true
+diesel-async.workspace = true
+deadpool.workspace = true
+diesel_migrations.workspace = true
+rustls.workspace = true
+rustls-native-certs.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-postgres.workspace = true
+tokio-postgres-rustls.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+rcgen = { version = "0.14.10", default-features = false, features = ["aws_lc_rs", "pem"] }
+tokio = { workspace = true, features = ["io-util", "net", "time"] }
+storage-testing = { path = "../storage-testing" }
+tokio-rustls = { version = "0.26.6", default-features = false }
+url.workspace = true
+uuid = { workspace = true, features = ["v4"] }

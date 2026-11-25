@@ -1,5 +1,6 @@
 import { PaneProvider } from 'pane-ui/provider';
 import { createRoot } from 'react-dom/client';
+import logo from '../shared/assets/logo.svg?raw';
 import { LastProviderBuilder } from '../shared/last-provider.js';
 import { LogInCopyBuilder } from './copy.js';
 import { DestinationBuilder } from './destination.js';
@@ -29,6 +30,7 @@ export function start({ root: element, search, origin, browser, fetcher }: Start
   root.render(
     <PaneProvider toaster={false}>
       <LogInScreen
+        logo={logo}
         copy={new LogInCopyBuilder().build()}
         providers={new ProvidersBuilder().build()}
         notice={notice}

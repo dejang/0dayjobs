@@ -47,7 +47,7 @@ export class LogInCopy {
 }
 
 export class LogInCopyBuilder {
-  #product = 'Job Finder';
+  #product = '0dayjobs';
   #templates: LogInTemplates = {
     title: 'Log in to {product}',
     help: 'Your first log in creates your account.',

@@ -1,5 +1,6 @@
 import { PaneProvider } from 'pane-ui/provider';
 import { createRoot } from 'react-dom/client';
+import logo from '../shared/assets/logo-short.svg?raw';
 import { DashboardCopyBuilder } from './copy.js';
 import { Dashboard } from './dashboard.js';
 
@@ -12,7 +13,7 @@ export function start(options: StartOptions): () => void {
   const root = createRoot(options.root);
   root.render(
     <PaneProvider>
-      <Dashboard copy={new DashboardCopyBuilder().build()} />
+      <Dashboard logo={logo} copy={new DashboardCopyBuilder().build()} />
     </PaneProvider>,
   );
   return () => root.unmount();

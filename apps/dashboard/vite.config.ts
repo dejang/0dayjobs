@@ -6,12 +6,18 @@ import { defineConfig } from 'vite';
 import { bundleRoutes } from './vite/bundle-routes.js';
 import { BundlesBuilder } from './vite/bundles.js';
 import { paneTheme } from './vite/pane-theme.js';
+import { WebManifestBuilder } from './vite/web-manifest.js';
 
 export default defineConfig({
   root: path.join(import.meta.dirname, 'src'),
   publicDir: false,
   appType: 'mpa',
-  plugins: [react(), paneTheme(), bundleRoutes(new BundlesBuilder().build())],
+  plugins: [
+    react(),
+    paneTheme(),
+    new WebManifestBuilder(path.join(import.meta.dirname, 'src/shared/app-icons/app.webmanifest')).build(),
+    bundleRoutes(new BundlesBuilder().build()),
+  ],
   resolve: { dedupe: ['react', 'react-dom'] },
   server: { port: 5174 },
   preview: { port: 5175 },

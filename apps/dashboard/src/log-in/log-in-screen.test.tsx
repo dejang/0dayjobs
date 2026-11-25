@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test } from 'vitest';
+import logo from '../shared/assets/logo.svg?raw';
 import { LastProviderBuilder } from '../shared/last-provider.js';
 import { LogInCopyBuilder } from './copy.js';
 import { LogInScreen, type LogInScreenProps } from './log-in-screen.js';
@@ -16,6 +17,7 @@ function show(props: Partial<LogInScreenProps> = {}) {
   const { opened, replaced, browser } = visits();
   const view = render(
     <LogInScreen
+      logo={logo}
       copy={new LogInCopyBuilder().build()}
       providers={new ProvidersBuilder().urls({ linkedin: 'https://api.test/auth/linkedin?v=2', google: '/auth/google' }).build()}
       notice={null}
@@ -34,6 +36,13 @@ function button(name: RegExp) {
 }
 
 describe('LogInScreen', () => {
+  test('names the product once: the logo above the title is decoration', () => {
+    const { container } = show();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Log in to 0dayjobs');
+    expect(container.querySelector('.log-in__logo svg')).toBeTruthy();
+    expect(screen.queryByRole('img', { name: /0dayjobs/ })).toBeNull();
+  });
+
   test('offers LinkedIn, then Google, and nothing to type in', () => {
     show();
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Continue with LinkedIn', 'Continue with Google']);

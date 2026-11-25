@@ -18,4 +18,10 @@ describe('start', () => {
     expect(screen.getByRole('button', { name: 'Jobs' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('No jobs yet');
   });
+
+  test('carries the logo in the sidebar', () => {
+    const root = document.body.appendChild(document.createElement('div'));
+    act(() => void stops.push(start({ root })));
+    expect(screen.getByRole('navigation').contains(screen.getByRole('img', { name: '0dayjobs' }))).toBe(true);
+  });
 });

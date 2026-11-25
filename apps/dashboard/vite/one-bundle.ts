@@ -4,6 +4,7 @@ import type { UserConfig } from 'vite';
 import { bundleConfig } from './bundle-config.js';
 import { BundlesBuilder } from './bundles.js';
 import { paneTheme } from './pane-theme.js';
+import { WebManifestBuilder } from './web-manifest.js';
 
 /** The build of one of the app's bundles. `root` is the package folder. */
 export function oneBundle(root: string, name: string): UserConfig {
@@ -13,6 +14,6 @@ export function oneBundle(root: string, name: string): UserConfig {
     bundle,
     src: path.join(root, 'src'),
     outDir: path.join(root, 'dist'),
-    plugins: [react(), paneTheme()],
+    plugins: [react(), paneTheme(), new WebManifestBuilder(path.join(root, 'src/shared/app-icons/app.webmanifest')).build()],
   });
 }

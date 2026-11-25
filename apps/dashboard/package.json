@@ -1,7 +1,7 @@
 {
   "name": "dashboard",
   "version": "0.1.0",
-  "description": "The Job Finder web app: the log in bundle and the dashboard bundle.",
+  "description": "The 0dayjobs web app: the log in bundle and the dashboard bundle.",
   "private": true,
   "license": "UNLICENSED",
   "type": "module",

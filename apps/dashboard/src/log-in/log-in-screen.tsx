@@ -16,6 +16,8 @@ export interface Browser {
 }
 
 export interface LogInScreenProps {
+  /** The logo as SVG source. */
+  logo: string;
   copy: LogInCopy;
   providers: readonly Provider[];
   /** Why the person is back here, if they are. */
@@ -27,7 +29,7 @@ export interface LogInScreenProps {
   checkSession: () => Promise<boolean>;
 }
 
-export function LogInScreen({ copy, providers, notice, destination, lastProvider, browser, checkSession }: LogInScreenProps) {
+export function LogInScreen({ logo, copy, providers, notice, destination, lastProvider, browser, checkSession }: LogInScreenProps) {
   const [openingId, setOpeningId] = useState<ProviderId | null>(null);
   const [lastUsedId] = useState(() => lastProvider.read());
   const [announcement, setAnnouncement] = useState('');
@@ -84,7 +86,7 @@ export function LogInScreen({ copy, providers, notice, destination, lastProvider
   }
 
   return (
-    <LogInPanel title={copy.title}>
+    <LogInPanel logo={logo} title={copy.title}>
       <p className="body log-in__help">{copy.help}</p>
       {notice && message && <LogInMessage tone={notice.kind === 'failed' || notice.kind === 'unverified' ? 'danger' : 'neutral'}>{message}</LogInMessage>}
       <div className="log-in__providers">

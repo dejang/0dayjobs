@@ -11,6 +11,7 @@ mod error;
 
 use common::Result;
 
+#[derive(Default)]
 pub struct Scout;
 
 impl Scout {
@@ -50,10 +51,10 @@ impl Scout {
 
 #[cfg(test)]
 mod test {
-    use crate::Scout;
+    use crate::{Scout, common::Result};
 
     #[tokio::test]
-    async fn it_works() {
-        Scout::new().run_cycle().await;
+    async fn it_works() -> Result<()> {
+        Scout::new().run_cycle().await
     }
 }

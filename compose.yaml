@@ -1,0 +1,28 @@
+name: 0dayjobs
+
+# Every value comes from .env; see .env.example.
+services:
+  postgres:
+    image: postgres:${POSTGRES_VERSION:?set it in .env}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set it in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?set it in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+    ports:
+      # Loopback only, so the database is not reachable from the network.
+      - "127.0.0.1:${POSTGRES_PORT:?set it in .env}:5432"
+    volumes:
+      # Postgres 18 and later keep data in a versioned folder under this path, not in ./data.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP: the temporary server that runs during first-time setup listens on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+      start_interval: 1s
+
+volumes:
+  postgres-data:

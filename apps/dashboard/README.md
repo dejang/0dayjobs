@@ -1,6 +1,6 @@
 # dashboard
 
-The Job Finder web app, in React and Vite, built with [pane-ui](../../packages/design-system). It is one package with two bundles that are built separately and share no output:
+The 0dayjobs web app, in React and Vite, built with [pane-ui](../../packages/design-system). It is one package with two bundles that are built separately and share no output:
 
 | Bundle | Opens at | Source | Built into |
 | --- | --- | --- | --- |
@@ -14,7 +14,7 @@ People log in with LinkedIn or Google. The first log in creates the account. The
 ```
 src/log-in/       the log in bundle: index.html, main.tsx, the screen, its assets
 src/dashboard/    the dashboard bundle: index.html, main.tsx, the shell
-src/shared/       code both bundles may import
+src/shared/       code, logos and app icons both bundles may use
 vite/             how the bundles are built and routed
 test/             test setup
 ```
@@ -57,6 +57,12 @@ To deploy, serve `dist/` as it is and answer `/log-in` with `dist/log-in/index.h
 ## Last provider
 
 The page shows which provider last logged someone in on this device. A dashboard page that has a session should call `new LastProviderBuilder().build().confirm()` (`src/shared/last-provider.ts`) once; until then an attempt does not count.
+
+## Logo and app icons
+
+`Logo` (`src/shared/logo.tsx`) draws the SVGs in `src/shared/assets`: `logo.svg` on the log in page, `logo-short.svg` in the sidebar. It takes the label color, and only the fold takes the accent.
+
+`src/shared/app-icons` holds the favicons, the touch icon and the web app manifest with its icons. `WebManifestBuilder` (`vite/web-manifest.ts`) links the manifest from both pages and publishes it into each bundle. Its `id` is the same in both, so they install as one app.
 
 ## Provider marks
 

@@ -1,6 +1,7 @@
 /* The log in page. Pane tokens only. */
 .log-in {
   --log-in-panel-width: 384px;
+  --log-in-logo-height: 30px;
 
   display: grid;
   /* Two parts above to three below: a panel in the exact middle looks low. */
@@ -21,6 +22,7 @@
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-card);
 }
+.log-in__logo { height: var(--log-in-logo-height); margin-bottom: var(--space-6); }
 .log-in__title { margin: 0; text-wrap: balance; }
 .log-in__help { margin: var(--space-1) 0 0; color: var(--label-secondary); }
 

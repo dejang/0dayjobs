@@ -12,7 +12,7 @@ Job seekers in any field or role. The product is public, not limited to software
 
 ## Product Purpose
 
-Job Finder helps people find open roles and apply for them on the employer's own site. It finds companies through their applicant tracking system (ATS) boards and reads job listings from those boards.
+0dayjobs helps people find open roles and apply for them on the employer's own site. It finds companies through their applicant tracking system (ATS) boards and reads job listings from those boards.
 
 Open: how success is measured.
 
@@ -26,13 +26,13 @@ These are the intended position. None has been measured or compared with another
 
 ## Operating Context
 
-- People use Job Finder in a web browser, desktop first; phones are secondary.
+- People use 0dayjobs in a web browser, desktop first; phones are secondary.
 - Every dashboard page needs an account. People log in with LinkedIn or Google; there is no email log in, and the first log in creates the account.
 - The same verified email is the same account, whichever provider confirms it. Without a verified email there is no account, and log in messages never reveal whether one exists.
-- Apply opens the employer's application page. Job Finder does not submit applications.
+- Apply opens the employer's application page. 0dayjobs does not submit applications.
 - A companion Chrome and Firefox extension is planned:
   - On the application page, it lets the person customize their resume for that specific job.
-  - When the person clicks apply, it marks the job as applied in Job Finder.
+  - When the person clicks apply, it marks the job as applied in 0dayjobs.
 
 ## Capabilities and Constraints
 
@@ -56,9 +56,11 @@ Open:
 
 ## Brand Commitments
 
+- The product's name is 0dayjobs: lowercase, one word, starting with a zero. "0day" is the day a role is posted.
+- The logo is a page-a-day calendar showing 0, its bottom right corner folding up. It is label color, and only the fold is the accent. The full logo is for where people first meet the name; the short one, where the calendar is the name's zero, is for inside the app.
 - App UI is built with `pane-ui` and follows `packages/design-system/GUIDELINES.md`, including its content voice: short, calm, concrete; sentence case; addresses the person as "you", never speaks as "we" or "I".
 
-Open: the public product name ("Job Finder" is the working title), logo and marketing identity.
+Open: marketing identity.
 
 ## Evidence on Hand
 

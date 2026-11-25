@@ -1,0 +1,4 @@
+/* The logo: label color, with the fold in the accent. Pane tokens only. */
+.logo { display: block; color: var(--label); }
+.logo svg { display: block; width: auto; height: 100%; }
+.logo__fold { fill: var(--accent-text); }

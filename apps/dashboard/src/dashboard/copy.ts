@@ -1,4 +1,5 @@
 export interface DashboardCopy {
+  product: string;
   sidebar: string;
   jobs: string;
   emptyTitle: string;
@@ -8,6 +9,7 @@ export interface DashboardCopy {
 /** Every word on the dashboard. */
 export class DashboardCopyBuilder {
   #copy: DashboardCopy = {
+    product: '0dayjobs',
     sidebar: 'Main',
     jobs: 'Jobs',
     emptyTitle: 'No jobs yet',

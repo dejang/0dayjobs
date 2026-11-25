@@ -1,0 +1,13 @@
+[package]
+name = "storage-testing"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+diesel.workspace = true
+diesel-async.workspace = true
+storage = { path = "../storage" }
+tokio.workspace = true
+url.workspace = true
+uuid = { workspace = true, features = ["v4"] }

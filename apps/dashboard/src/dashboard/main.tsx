@@ -1,4 +1,5 @@
 import 'pane-ui/styles.css';
+import '../shared/logo.css';
 import './dashboard.css';
 import { start } from './start.js';
 

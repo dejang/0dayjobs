@@ -16,14 +16,8 @@ use reqwest::{
 use serde::Deserialize;
 
 #[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "kebab-case")]
 struct CommonCrawlEntry {
     id: String,
-    name: String,
-    timegate: String,
-    cdx_api: String,
-    from: String,
-    to: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -36,7 +30,6 @@ struct CdxBlock {
 #[derive(Deserialize)]
 struct CdxMeta {
     url: String,
-    status: Option<String>,
 }
 
 struct ClusterEntry {
@@ -168,7 +161,7 @@ impl CompanyExtractor {
             .get(CONTENT_LENGTH)
             .and_then(|v| v.to_str().ok())
             .and_then(|s| s.parse().ok())
-            .ok_or(ScoutError::RuntimeError(
+            .ok_or(ScoutError::Runtime(
                 "missing Content-Length on cluster.idx".into(),
             ))?;
 
