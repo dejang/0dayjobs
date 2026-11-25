@@ -1,33 +1,31 @@
+import type { PaneThemePreference } from 'pane-ui/platform';
+
 /** One independently built part of the app: its folder under src/ and dist/, and where it opens. */
 export interface Bundle {
   name: string;
-  path: string;
+  /** Every address that opens its page. */
+  paths: readonly string[];
+  /** The theme its page starts in. */
+  theme: PaneThemePreference;
+  /** The module that draws its page ahead of time, if one does. */
+  drawing: string | null;
 }
 
 /** The app's bundles, in build order. */
-export class BundlesBuilder {
-  #bundles: readonly Bundle[] = [
-    { name: 'log-in', path: '/log-in' },
-    { name: 'dashboard', path: '/' },
-  ];
-
-  bundles(bundles: readonly Bundle[]): this {
-    this.#bundles = bundles;
-    return this;
-  }
-
-  build(): readonly Bundle[] {
-    return this.#bundles;
-  }
-}
+export const BUNDLES: readonly Bundle[] = [
+  { name: 'landing', paths: ['/', '/log-in'], theme: 'light', drawing: '/landing/prerender.tsx' },
+  { name: 'dashboard', paths: ['/dashboard'], theme: 'system', drawing: null },
+];
 
 /** The file that answers an address, or null when the address is not a bundle's page. */
-export function pageFor(url: string, bundles: readonly Bundle[]): string | null {
+export function pageFor(url: string, bundles: readonly Bundle[] = BUNDLES): string | null {
   const [pathname = '', ...query] = url.split('?');
-  const bundle = bundles.find((candidate) => trimEnd(candidate.path) === trimEnd(pathname));
-  return bundle ? ['/' + bundle.name + '/index.html', ...query].join('?') : null;
+  const normalized = pathname.replace(/\/+$/, '');
+  const bundle = bundles.find(({ paths }) => paths.some((path) => path.replace(/\/+$/, '') === normalized));
+  return bundle ? [pageFile(bundle), ...query].join('?') : null;
 }
 
-function trimEnd(path: string): string {
-  return path.replace(/\/+$/, '');
+/** A bundle's page, as an address under src/ and dist/. */
+export function pageFile(bundle: Bundle): string {
+  return '/' + bundle.name + '/index.html';
 }

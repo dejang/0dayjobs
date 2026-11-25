@@ -1,14 +1,14 @@
 {
   "name": "dashboard",
   "version": "0.1.0",
-  "description": "The 0dayjobs web app: the log in bundle and the dashboard bundle.",
+  "description": "The 0dayjobs web app: the landing bundle and the dashboard bundle.",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "pnpm typecheck && pnpm build:log-in && pnpm build:dashboard",
-    "build:log-in": "vite build -c vite.log-in.config.ts",
+    "build": "pnpm typecheck && pnpm build:landing && pnpm build:dashboard",
+    "build:landing": "vite build -c vite.landing.config.ts",
     "build:dashboard": "vite build -c vite.dashboard.config.ts",
     "preview": "vite preview",
     "clean": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\"",

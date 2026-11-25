@@ -1,24 +1,21 @@
 // The dev server and preview: both bundles on one origin, as in production.
-// The builds are vite.log-in.config.ts and vite.dashboard.config.ts.
+// The builds are vite.landing.config.ts and vite.dashboard.config.ts.
 import path from 'node:path';
-import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { bundleRoutes } from './vite/bundle-routes.js';
-import { BundlesBuilder } from './vite/bundles.js';
-import { paneTheme } from './vite/pane-theme.js';
-import { WebManifestBuilder } from './vite/web-manifest.js';
+import { BUNDLES } from './vite/bundles.js';
+import { pagePlugins } from './vite/page-plugins.js';
+
+const src = path.join(import.meta.dirname, 'src');
 
 export default defineConfig({
-  root: path.join(import.meta.dirname, 'src'),
+  root: src,
   publicDir: false,
   appType: 'mpa',
-  plugins: [
-    react(),
-    paneTheme(),
-    new WebManifestBuilder(path.join(import.meta.dirname, 'src/shared/app-icons/app.webmanifest')).build(),
-    bundleRoutes(new BundlesBuilder().build()),
-  ],
-  resolve: { dedupe: ['react', 'react-dom'] },
+  plugins: [...pagePlugins(src, BUNDLES), bundleRoutes(BUNDLES)],
+  // '@/' is a file under src/, as it is in types (tsconfig `paths`). Every config that loads app code
+  // needs it: this one, a bundle build, the server that prerenders, and the tests.
+  resolve: { alias: { '@': src }, dedupe: ['react', 'react-dom'] },
   server: { port: 5174 },
   preview: { port: 5175 },
   build: { outDir: path.join(import.meta.dirname, 'dist') },

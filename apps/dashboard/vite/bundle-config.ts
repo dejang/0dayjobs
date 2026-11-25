@@ -18,7 +18,7 @@ export function bundleConfig({ bundle, src, outDir, plugins }: BundleConfigOptio
     root: src,
     publicDir: false,
     plugins: [...plugins, replaceFolder(path.join(outDir, bundle.name))],
-    resolve: { dedupe: ['react', 'react-dom'] },
+    resolve: { alias: { '@': src }, dedupe: ['react', 'react-dom'] },
     build: {
       outDir,
       emptyOutDir: false,

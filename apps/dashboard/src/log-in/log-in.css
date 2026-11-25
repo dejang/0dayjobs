@@ -1,32 +1,17 @@
-/* The log in page. Pane tokens only. */
+/* The log in dialog. Pane tokens only, except the brand-required provider buttons below. */
 .log-in {
-  --log-in-panel-width: 384px;
   --log-in-logo-height: 30px;
 
-  display: grid;
-  /* Two parts above to three below: a panel in the exact middle looks low. */
-  grid-template-rows: 2fr auto 3fr;
-  justify-items: center;
-  box-sizing: border-box;
-  min-height: 100dvh;
-  padding: var(--space-6) var(--space-4);
-  background: var(--surface-window);
-}
-.log-in__panel {
-  grid-row: 2;
-  box-sizing: border-box;
-  width: 100%;
-  max-width: var(--log-in-panel-width);
+  position: relative;
   padding: var(--space-8);
-  background: var(--surface-content);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
 }
 .log-in__logo { height: var(--log-in-logo-height); margin-bottom: var(--space-6); }
-.log-in__title { margin: 0; text-wrap: balance; }
-.log-in__help { margin: var(--space-1) 0 0; color: var(--label-secondary); }
+.log-in .pn-dialog__title { font-size: 24px; line-height: 30px; font-weight: 700; letter-spacing: -0.017em; text-wrap: balance; }
+.log-in .pn-dialog__body { margin-top: var(--space-1); }
+.log-in__help { margin: 0; color: var(--label-secondary); }
+.log-in__close { position: absolute; top: var(--space-4); right: var(--space-4); }
 
-.log-in__message {
+.log-in .log-in__message {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: var(--space-2);
@@ -37,16 +22,16 @@
   color: var(--label);
   text-wrap: pretty;
 }
-.log-in__message--danger { background: var(--danger-soft); color: var(--danger); }
+.log-in .log-in__message--danger { background: var(--danger-soft); color: var(--danger); }
 .log-in__message > span { min-width: 0; overflow-wrap: anywhere; }
 .log-in__message-icon { margin-top: 1px; }
 
 .log-in__providers { display: grid; gap: var(--space-3); margin-top: var(--space-6); }
 .log-in__message + .log-in__providers { margin-top: var(--space-5); }
-.log-in__hint { margin: var(--space-4) 0 0; color: var(--label-secondary); text-align: center; }
+.log-in .log-in__hint { margin: var(--space-4) 0 0; color: var(--label-secondary); text-align: center; }
 
 /* Read out, not shown. */
-.log-in__announcer {
+.log-in .log-in__announcer {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -57,5 +42,69 @@
 }
 
 @media (max-width: 400px) {
-  .log-in__panel { padding: var(--space-6) var(--space-5); }
+  .log-in { padding: var(--space-6) var(--space-5); }
+}
+
+/*
+ * The approved exception to Pane's tokens. Type, fill, stroke, text color and padding are Google's:
+ * https://developers.google.com/identity/branding-guidelines
+ * Corners, spacing between parts, hover and focus are Pane's.
+ */
+@font-face {
+  font-family: "Google Sans";
+  src: url("./assets/fonts/google-sans-500-latin.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+.provider-button {
+  --provider-fill: #ffffff;
+  --provider-stroke: #747775;
+  --provider-label: #1f1f1f;
+  --provider-height: 40px;
+  --provider-mark: 20px;
+
+  appearance: none; -webkit-appearance: none;
+  display: grid;
+  /* The empty third column is as wide as the mark, so the label is centered in the button. */
+  grid-template-columns: var(--provider-mark) 1fr var(--provider-mark);
+  align-items: center;
+  column-gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--provider-height);
+  padding: 0 12px;
+  border: 1px solid var(--provider-stroke);
+  border-radius: var(--radius-sm);
+  background-color: var(--provider-fill);
+  color: var(--provider-label);
+  font-family: "Google Sans", var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  cursor: default;
+  user-select: none; -webkit-user-select: none;
+  transition: background-color .12s cubic-bezier(.2,0,0,1), box-shadow .12s cubic-bezier(.2,0,0,1), opacity .12s cubic-bezier(.2,0,0,1);
+}
+[data-theme$="dark"] .provider-button {
+  --provider-fill: #131314;
+  --provider-stroke: #8e918f;
+  --provider-label: #e3e3e3;
+}
+.provider-button--ready:hover { background-image: linear-gradient(var(--fill-hover), var(--fill-hover)); }
+.provider-button--ready:active { background-image: linear-gradient(var(--fill-pressed), var(--fill-pressed)); }
+.provider-button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.provider-button--waiting { opacity: var(--opacity-disabled); }
+
+.provider-button__mark { display: flex; align-items: center; height: var(--provider-mark); }
+.provider-button--opening .provider-button__mark { justify-content: center; }
+.provider-button__mark img { width: auto; height: 100%; }
+:root:not([data-theme$="dark"]) .provider-button__on-dark,
+[data-theme$="dark"] .provider-button__on-light { display: none; }
+
+.provider-button__label { text-align: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .provider-button { transition: none; }
 }

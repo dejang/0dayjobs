@@ -394,7 +394,7 @@
   transition: opacity .16s cubic-bezier(.2,0,0,1);
 }
 .pn-dialog-scrim[data-starting-style], .pn-dialog-scrim[data-ending-style] { opacity: 0; }
-.pn-dialog-viewport { position: fixed; inset: 0; z-index: 1001; display: grid; place-items: center; padding: var(--space-6); overflow-y: auto; }
+.pn-dialog-viewport { position: fixed; inset: 0; z-index: 1001; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: var(--space-6); overflow-y: auto; }
 .pn-dialog {
   box-sizing: border-box; max-width: 100%; padding: var(--space-5); outline: none;
   border-radius: var(--radius-lg); background: var(--surface-content); color: var(--label); box-shadow: var(--shadow-window);

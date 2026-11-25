@@ -1,69 +1,45 @@
 import { isProviderId, type ProviderId } from './provider-id.js';
 
-/**
- * The provider that last logged someone in on this device. An attempt counts only once a session
- * proves it worked. Without storage there is simply no hint.
- */
-export class LastProvider {
-  constructor(
-    private readonly storage: () => Storage,
-    private readonly keys: { used: string; attempt: string },
-  ) {}
+const USED_KEY = 'log-in.last-provider';
+const ATTEMPT_KEY = 'log-in.attempt';
 
-  read(): ProviderId | null {
-    return this.get(this.keys.used);
-  }
+const defaultStorage = () => window.localStorage;
 
-  /** The person left for this provider. */
-  begin(provider: ProviderId): void {
-    this.change((storage) => storage.setItem(this.keys.attempt, provider));
-  }
-
-  /** There is a session, so the attempt worked. */
-  confirm(): void {
-    const provider = this.get(this.keys.attempt);
-    if (provider !== null) this.change((storage) => storage.setItem(this.keys.used, provider));
-    this.abandon();
-  }
-
-  /** The attempt did not log anyone in. */
-  abandon(): void {
-    this.change((storage) => storage.removeItem(this.keys.attempt));
-  }
-
-  private get(key: string): ProviderId | null {
-    try {
-      const value = this.storage().getItem(key);
-      return isProviderId(value) ? value : null;
-    } catch {
-      return null;
-    }
-  }
-
-  private change(write: (storage: Storage) => void): void {
-    try {
-      write(this.storage());
-    } catch {
-      // Storage is blocked or full.
-    }
+function readKey(key: string, storage: () => Storage): ProviderId | null {
+  try {
+    const value = storage().getItem(key);
+    return isProviderId(value) ? value : null;
+  } catch {
+    return null;
   }
 }
 
-export class LastProviderBuilder {
-  #storage = () => window.localStorage;
-  #keys = { used: 'log-in.last-provider', attempt: 'log-in.attempt' };
-
-  storage(storage: () => Storage): this {
-    this.#storage = storage;
-    return this;
+function writeStorage(storage: () => Storage, write: (store: Storage) => void): void {
+  try {
+    write(storage());
+  } catch {
+    // Storage is blocked or full.
   }
+}
 
-  keys(keys: { used: string; attempt: string }): this {
-    this.#keys = keys;
-    return this;
-  }
+/** The provider that last logged someone in on this device, or null. */
+export function readLastProvider(storage: () => Storage = defaultStorage): ProviderId | null {
+  return readKey(USED_KEY, storage);
+}
 
-  build(): LastProvider {
-    return new LastProvider(this.#storage, this.#keys);
-  }
+/** Records that the person left for this provider. */
+export function beginLastProvider(provider: ProviderId, storage: () => Storage = defaultStorage): void {
+  writeStorage(storage, (store) => store.setItem(ATTEMPT_KEY, provider));
+}
+
+/** Promotes a pending login attempt once a session proves it worked. */
+export function confirmLastProvider(storage: () => Storage = defaultStorage): void {
+  const provider = readKey(ATTEMPT_KEY, storage);
+  if (provider !== null) writeStorage(storage, (store) => store.setItem(USED_KEY, provider));
+  abandonLastProvider(storage);
+}
+
+/** Clears a pending login attempt that did not log anyone in. */
+export function abandonLastProvider(storage: () => Storage = defaultStorage): void {
+  writeStorage(storage, (store) => store.removeItem(ATTEMPT_KEY));
 }
