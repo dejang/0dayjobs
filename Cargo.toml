@@ -8,6 +8,9 @@ edition = "2024"
 license = "AGPL-3.0-only"
 
 [workspace.dependencies]
+axum = "0.8.9"
+axum-extra = { version = "0.12.6", features = ["cookie"] }
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs"] }
 reqwest = { version = "0.13.5", features = ["json"] }
 thiserror = "2.0.21"
 serde = { version = "1", features = ["derive"] }
