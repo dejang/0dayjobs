@@ -1,0 +1,14 @@
+packages:
+  - 'packages/*'
+  - 'apps/*'
+
+# One place for dependency versions shared across the workspace. Packages say "catalog:" instead of
+# repeating a number, so the toolchain upgrades in a single commit.
+catalog:
+  typescript: 7.0.2
+  oxlint: 1.95.0
+
+# pnpm blocks dependency build scripts by default; this one is Vite's esbuild, whose postinstall
+# links the platform binary it needs.
+allowBuilds:
+  esbuild: true

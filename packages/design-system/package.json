@@ -1,0 +1,77 @@
+{
+  "name": "pane-ui",
+  "version": "0.1.0",
+  "description": "Pane: a calm, macOS-inspired React UI kit built on Base UI and organised by atomic design.",
+  "private": true,
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    "./styles.css": "./dist/styles.css",
+    "./tokens.css": "./dist/tokens.css",
+    "./tokens.json": "./tokens/tokens.json",
+    "./icons/*": "./icons/*",
+    "./atoms/*": {
+      "types": "./dist/atoms/*.d.ts",
+      "default": "./dist/atoms/*.js"
+    },
+    "./molecules/*": {
+      "types": "./dist/molecules/*.d.ts",
+      "default": "./dist/molecules/*.js"
+    },
+    "./organisms/*": {
+      "types": "./dist/organisms/*.d.ts",
+      "default": "./dist/organisms/*.js"
+    },
+    "./templates/*": {
+      "types": "./dist/templates/*.d.ts",
+      "default": "./dist/templates/*.js"
+    },
+    "./provider": {
+      "types": "./dist/provider/PaneProvider.d.ts",
+      "default": "./dist/provider/PaneProvider.js"
+    },
+    "./platform": {
+      "types": "./dist/provider/platform.d.ts",
+      "default": "./dist/provider/platform.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "tokens",
+    "icons",
+    "fonts",
+    "docs",
+    "README.md",
+    "GUIDELINES.md"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "clean": "node scripts/clean.mjs",
+    "lint": "oxlint --deny-warnings",
+    "typecheck": "tsc -p tsconfig.json",
+    "check:entries": "node scripts/check-entries.mjs",
+    "playground": "vite",
+    "playground:build": "vite build",
+    "playground:preview": "vite preview"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.9.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.7",
+    "@vitejs/plugin-react": "6.3.0",
+    "oxlint": "catalog:",
+    "react": "19.2.9",
+    "react-dom": "19.2.9",
+    "typescript": "catalog:",
+    "vite": "8.3.8"
+  }
+}

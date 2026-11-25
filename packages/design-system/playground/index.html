@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pane · playground</title>
+
+    <!-- The output of themeScript('system'): sets data-platform and data-theme before first paint,
+         so the page never flashes the wrong theme or the fallback font. -->
+    <script>
+      (function () {
+        var d = document.documentElement,
+          n = navigator,
+          p = (n.userAgentData && n.userAgentData.platform) || n.platform || n.userAgent || '';
+        d.dataset.platform = /mac|iphone|ipad|ipod|ios/i.test(p) ? 'apple' : 'other';
+        var t = 'system';
+        if (t === 'system') {
+          var m = function (q) {
+            return window.matchMedia && matchMedia(q).matches;
+          };
+          var k = m('(prefers-color-scheme: dark)'),
+            c = m('(prefers-contrast: more)');
+          t = c ? (k ? 'hc-dark' : 'hc-light') : k ? 'dark' : 'light';
+        }
+        d.dataset.theme = t;
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>This playground is a React app; it needs JavaScript.</noscript>
+    <script type="module" src="./gallery.jsx"></script>
+  </body>
+</html>

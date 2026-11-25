@@ -1,0 +1,20 @@
+{
+  "name": "job-finder",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Job Finder monorepo: the pane-ui React package (pnpm workspaces) alongside the scout Rust crates (Cargo workspace).",
+  "scripts": {
+    "build": "pnpm -r --if-present build",
+    "clean": "pnpm -r --if-present run clean",
+    "lint": "pnpm -r --if-present lint"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "packageManager": "pnpm@11.22.0",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "oxlint": "catalog:",
+    "typescript": "catalog:"
+  }
+}

@@ -1,0 +1,195 @@
+/* Pane — generated from tokens.json */
+:root, [data-theme="light"] {
+  --surface-window: #f5f5f7;
+  --surface-content: #ffffff;
+  --surface-sunken: #ececf0;
+  --surface-control: #ffffff;
+  --material-sidebar: #ebebeee6;
+  --material-toolbar: #f5f5f7d1;
+  --material-menu: #f7f7f9eb;
+  --fill-hover: #0000000a;
+  --fill-pressed: #00000014;
+  --fill-selected: #e8e8ec;
+  --fill-stripe: #00000006;
+  --label: #1d1d1f;
+  --label-secondary: #66666b;
+  --label-tertiary: #aeaeb2;
+  --scrim: #00000033;
+  --separator: #e3e3e8;
+  --border-control: #86868b;
+  --border-selected: #00000000;
+  --accent: #0064d6;
+  --accent-text: #0064d6;
+  --accent-soft: #e6effc;
+  --on-accent: #ffffff;
+  --knob: #ffffff;
+  --link: var(--accent-text);
+  --success: #08775a;
+  --success-soft: #e0f3ec;
+  --warning: #8f5400;
+  --warning-soft: #fff2d9;
+  --danger: #c0322d;
+  --danger-soft: #fdeceb;
+  --shadow-control: 0 0 0 0.5px #0000001f, 0 0.5px 1.5px #00000026;
+  --shadow-card: 0 0 0 0.5px #0000000f, 0 1px 2px #0000000d, 0 4px 14px #0000000a;
+  --shadow-popover: 0 0 0 0.5px #00000026, 0 8px 28px #00000024, 0 2px 6px #00000014;
+  --shadow-window: 0 0 0 0.5px #0000002e, 0 24px 64px #00000038, 0 6px 16px #0000001a;
+  --focus-ring: 0 0 0 2px #ffffff, 0 0 0 4px #0064d6;
+}
+[data-theme="dark"] {
+  --surface-window: #1c1c1e;
+  --surface-content: #242426;
+  --surface-sunken: #2c2c2e;
+  --surface-control: #3a3a3d;
+  --material-sidebar: #262628e6;
+  --material-toolbar: #1c1c1ed1;
+  --material-menu: #2a2a2ceb;
+  --fill-hover: #ffffff0f;
+  --fill-pressed: #ffffff1c;
+  --fill-selected: #363639;
+  --fill-stripe: #ffffff08;
+  --label: #f5f5f7;
+  --label-secondary: #aaaaaf;
+  --label-tertiary: #5c5c60;
+  --scrim: #00000080;
+  --separator: #38383a;
+  --border-control: #7a7a7f;
+  --border-selected: #00000000;
+  --accent: #1a6fe3;
+  --accent-text: #5aa9ff;
+  --accent-soft: #132b4a;
+  --on-accent: #ffffff;
+  --knob: #ffffff;
+  --link: var(--accent-text);
+  --success: #4cd6a0;
+  --success-soft: #123128;
+  --warning: #ffb340;
+  --warning-soft: #3b2a0e;
+  --danger: #ff8178;
+  --danger-soft: #3e1b19;
+  --shadow-control: inset 0 0.5px 0 #ffffff1f, 0 0 0 0.5px #00000099, 0 1px 1.5px #00000066;
+  --shadow-card: 0 0 0 0.5px #ffffff14, 0 2px 8px #00000059;
+  --shadow-popover: 0 0 0 0.5px #ffffff26, 0 10px 32px #00000099;
+  --shadow-window: 0 0 0 0.5px #ffffff2e, 0 24px 64px #000000b3;
+  --focus-ring: 0 0 0 2px #1c1c1e, 0 0 0 4px #5aa9ff;
+}
+[data-theme="hc-light"] {
+  --surface-window: #f2f2f4;
+  --surface-content: #ffffff;
+  --surface-sunken: #e4e4e8;
+  --surface-control: #ffffff;
+  --material-sidebar: #ececef;
+  --material-toolbar: #f7f7f9;
+  --material-menu: #ffffff;
+  --fill-hover: #00000014;
+  --fill-pressed: #00000024;
+  --fill-selected: #d8d8de;
+  --fill-stripe: #0000000d;
+  --label: #000000;
+  --label-secondary: #3a3a3e;
+  --label-tertiary: #8e8e93;
+  --scrim: #00000066;
+  --separator: #77777c;
+  --border-control: #5a5a5f;
+  --border-selected: #000000;
+  --accent: #003a90;
+  --accent-text: #003a90;
+  --accent-soft: #dde8fa;
+  --on-accent: #ffffff;
+  --knob: #ffffff;
+  --link: var(--accent-text);
+  --success: #004e37;
+  --success-soft: #ddf2e8;
+  --warning: #653a00;
+  --warning-soft: #fff0d4;
+  --danger: #8c1116;
+  --danger-soft: #fde6e5;
+  --shadow-control: 0 0 0 1px #5a5a5f, 0 1px 1.5px #00000026;
+  --shadow-card: 0 0 0 1px #77777c;
+  --shadow-popover: 0 0 0 1px #77777c, 0 8px 28px #00000033;
+  --shadow-window: 0 0 0 1px #5a5a5f, 0 24px 64px #00000059;
+  --focus-ring: 0 0 0 2px #ffffff, 0 0 0 5px #003a90;
+}
+[data-theme="hc-dark"] {
+  --surface-window: #000000;
+  --surface-content: #141416;
+  --surface-sunken: #232326;
+  --surface-control: #2c2c30;
+  --material-sidebar: #161618;
+  --material-toolbar: #0a0a0b;
+  --material-menu: #1e1e21;
+  --fill-hover: #ffffff1a;
+  --fill-pressed: #ffffff2b;
+  --fill-selected: #3a3a3f;
+  --fill-stripe: #ffffff12;
+  --label: #ffffff;
+  --label-secondary: #d6d6db;
+  --label-tertiary: #77777c;
+  --scrim: #000000a6;
+  --separator: #8a8a90;
+  --border-control: #a8a8ae;
+  --border-selected: #ffffff;
+  --accent: #8cc4ff;
+  --accent-text: #a8d2ff;
+  --accent-soft: #0d2442;
+  --on-accent: #000000;
+  --knob: #ffffff;
+  --link: var(--accent-text);
+  --success: #7aeec0;
+  --success-soft: #0c2a1f;
+  --warning: #ffcf7a;
+  --warning-soft: #33240a;
+  --danger: #ffaba5;
+  --danger-soft: #3a1514;
+  --shadow-control: 0 0 0 1px #a8a8ae;
+  --shadow-card: 0 0 0 1px #8a8a90;
+  --shadow-popover: 0 0 0 1px #8a8a90, 0 10px 32px #000000cc;
+  --shadow-window: 0 0 0 1px #a8a8ae, 0 24px 64px #000000e6;
+  --focus-ring: 0 0 0 2px #000000, 0 0 0 5px #a8d2ff;
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-full: 9999px;
+  --control-sm: 24px;
+  --control-md: 30px;
+  --control-lg: 36px;
+  --row-sidebar: 28px;
+  --toolbar-height: 52px;
+  --sidebar-width: 232px;
+  --icon-sm: 14px;
+  --icon-md: 16px;
+  --icon-lg: 20px;
+  --blur-material: 24px;
+  --opacity-disabled: 0.4;
+  --font-sans: "Geist", system-ui, sans-serif;
+  --font-apple: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, Menlo, Consolas, monospace;
+  --font-apple-mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+.large-title { font-family: var(--font-sans); font-size: 30px; line-height: 36px; font-weight: 700; letter-spacing: -0.022em; }
+.title-1 { font-family: var(--font-sans); font-size: 24px; line-height: 30px; font-weight: 700; letter-spacing: -0.017em; }
+.title-2 { font-family: var(--font-sans); font-size: 19px; line-height: 24px; font-weight: 600; letter-spacing: -0.012em; }
+.title-3 { font-family: var(--font-sans); font-size: 16px; line-height: 22px; font-weight: 600; letter-spacing: -0.008em; }
+.headline { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: -0.006em; }
+.body { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; letter-spacing: -0.006em; }
+.callout { font-family: var(--font-sans); font-size: 13px; line-height: 18px; font-weight: 400; letter-spacing: -0.003em; }
+.footnote { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 400; }
+.caption { font-family: var(--font-sans); font-size: 11px; line-height: 14px; font-weight: 600; letter-spacing: 0.01em; }
+.code { font-family: var(--font-mono); font-size: 13px; line-height: 20px; font-weight: 400; }
+@font-face { font-family: "Geist"; src: url("../fonts/Geist-latin.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Geist"; src: url("../fonts/Geist-latin-ext.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Geist"; src: url("../fonts/Geist-cyrillic.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Geist Mono"; src: url("../fonts/GeistMono-latin.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Geist Mono"; src: url("../fonts/GeistMono-latin-ext.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Geist Mono"; src: url("../fonts/GeistMono-cyrillic.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
