@@ -50,14 +50,11 @@ pub struct CompanyExtractor {
 }
 
 impl CompanyExtractor {
-    pub fn new(providers: &[Provider]) -> Self {
-        Self {
-            client: Client::builder()
-                .user_agent("ATSDiscovery/1.0")
-                .build()
-                .unwrap(),
+    pub fn new(providers: &[Provider]) -> Result<Self> {
+        Ok(Self {
+            client: Client::builder().user_agent("ATSDiscovery/1.0").build()?,
             providers: providers.into(),
-        }
+        })
     }
 
     pub async fn extract(&self) -> Result<HashMap<Provider, Vec<String>>> {
@@ -157,9 +154,8 @@ impl CompanyExtractor {
 
         Ok(slugs
             .values()
-            .map(|s| urlencoding::decode(s).ok())
-            .filter(|s| s.is_some())
-            .map(|s| s.unwrap().to_string())
+            .filter_map(|s| urlencoding::decode(s).ok())
+            .map(|s| s.into_owned())
             .collect())
     }
 
@@ -239,26 +235,21 @@ impl CompanyExtractor {
                 slice
             };
 
-            let clusters: Vec<ClusterEntry> = complete
-                .lines()
-                .filter_map(|line| {
-                    let mut cols = line.split('\t');
-                    let key = cols.next()?.split_whitespace().next()?.to_string();
-                    let filename = cols.next()?.to_string();
-                    let offset: u64 = cols.next()?.parse().ok()?;
-                    let length: u64 = cols.next()?.parse().ok()?;
-                    Some(ClusterEntry {
-                        key,
-                        block: CdxBlock {
-                            filename,
-                            offset,
-                            length,
-                        },
-                    })
+            entries.extend(complete.lines().filter_map(|line| {
+                let mut cols = line.split('\t');
+                let key = cols.next()?.split_whitespace().next()?.to_string();
+                let filename = cols.next()?.to_string();
+                let offset: u64 = cols.next()?.parse().ok()?;
+                let length: u64 = cols.next()?.parse().ok()?;
+                Some(ClusterEntry {
+                    key,
+                    block: CdxBlock {
+                        filename,
+                        offset,
+                        length,
+                    },
                 })
-                .collect();
-
-            entries.extend(clusters);
+            }));
             pos = end + 1;
             if let Some(last) = entries.last()
                 && last.key.as_str() > surt_prefix

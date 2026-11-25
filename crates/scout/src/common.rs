@@ -1,3 +1,41 @@
 use crate::error::ScoutError;
 
 pub type Result<T> = std::result::Result<T, ScoutError>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ProviderName {
+    Greenhouse,
+    Ashby,
+    Workable,
+    SmartRecruiters,
+    Lever,
+}
+
+#[derive(Debug, Clone)]
+pub struct Job {
+    pub provider: ProviderName,
+    pub company_slug: String,
+    pub company_name: Option<String>,
+    pub external_id: String,
+    pub title: String,
+    pub location: Option<String>,
+    pub is_remote: Option<bool>,
+    pub workplace_type: Option<String>,
+    pub department: Option<String>,
+    pub published_at: Option<String>, // ISO-8601 (or YYYY-MM-DD for Workable)
+    pub updated_at: Option<String>,
+    pub url: String,
+    pub apply_url: Option<String>,
+    pub description: Option<String>, // plain text where available, HTML otherwise
+    pub detail_url: Option<String>,  // SmartRecruiters lazy full-description URL
+}
+
+#[derive(Debug)]
+pub enum FetchResult {
+    /// 200 OK (may be empty if the board has 0 open roles)
+    Ok(Vec<Job>),
+    /// 404 / 410 — slug is dead or company left this ATS
+    NotFound,
+    /// 429 — back off and retry later
+    RateLimited,
+}

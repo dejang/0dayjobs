@@ -608,20 +608,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "job-finder-cli"
-version = "0.1.0"
-dependencies = [
- "job-finder-core",
- "reqwest",
- "serde",
- "thiserror",
-]
-
-[[package]]
-name = "job-finder-core"
-version = "0.1.0"
-
-[[package]]
 name = "jobserver"
 version = "0.1.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
