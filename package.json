@@ -6,7 +6,7 @@
   "scripts": {
     "build": "pnpm -r --if-present build",
     "clean": "pnpm -r --if-present run clean",
-    "lint": "pnpm -r --if-present lint"
+    "lint": "rqcode check . && pnpm -r --if-present lint"
   },
   "engines": {
     "node": ">=22.0.0"

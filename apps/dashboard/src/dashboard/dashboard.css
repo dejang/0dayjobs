@@ -1,0 +1,5 @@
+/* The dashboard shell. Pane tokens only. */
+.dashboard { height: 100dvh; }
+.dashboard__empty { padding: var(--space-12) var(--space-6); text-align: center; }
+.dashboard__empty h1 { margin: 0; }
+.dashboard__empty p { margin: var(--space-1) 0 0; color: var(--label-secondary); }

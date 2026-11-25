@@ -1,0 +1,59 @@
+/* The log in page. Pane tokens only. */
+.log-in {
+  --log-in-panel-width: 384px;
+
+  display: grid;
+  /* Two parts above to three below: a panel in the exact middle looks low. */
+  grid-template-rows: 2fr auto 3fr;
+  justify-items: center;
+  box-sizing: border-box;
+  min-height: 100dvh;
+  padding: var(--space-6) var(--space-4);
+  background: var(--surface-window);
+}
+.log-in__panel {
+  grid-row: 2;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--log-in-panel-width);
+  padding: var(--space-8);
+  background: var(--surface-content);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+.log-in__title { margin: 0; text-wrap: balance; }
+.log-in__help { margin: var(--space-1) 0 0; color: var(--label-secondary); }
+
+.log-in__message {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-2);
+  margin: var(--space-5) 0 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  color: var(--label);
+  text-wrap: pretty;
+}
+.log-in__message--danger { background: var(--danger-soft); color: var(--danger); }
+.log-in__message > span { min-width: 0; overflow-wrap: anywhere; }
+.log-in__message-icon { margin-top: 1px; }
+
+.log-in__providers { display: grid; gap: var(--space-3); margin-top: var(--space-6); }
+.log-in__message + .log-in__providers { margin-top: var(--space-5); }
+.log-in__hint { margin: var(--space-4) 0 0; color: var(--label-secondary); text-align: center; }
+
+/* Read out, not shown. */
+.log-in__announcer {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 400px) {
+  .log-in__panel { padding: var(--space-6) var(--space-5); }
+}
