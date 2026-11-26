@@ -16,7 +16,13 @@ export default defineConfig({
   // '@/' is a file under src/, as it is in types (tsconfig `paths`). Every config that loads app code
   // needs it: this one, a bundle build, the server that prerenders, and the tests.
   resolve: { alias: { '@': src }, dedupe: ['react', 'react-dom'] },
-  server: { port: 5174 },
+  server: {
+    port: 5174,
+    proxy: {
+      '/auth': { target: 'http://127.0.0.1:3000', changeOrigin: false },
+      '/me': { target: 'http://127.0.0.1:3000', changeOrigin: false },
+    },
+  },
   preview: { port: 5175 },
   build: { outDir: path.join(import.meta.dirname, 'dist') },
 });

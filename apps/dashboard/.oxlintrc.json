@@ -1,0 +1,26 @@
+{
+  "$schema": "../../node_modules/oxlint/configuration_schema.json",
+  "extends": ["../../.oxlintrc.json"],
+  "rules": {
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "react",
+            "importNames": ["useEffect"],
+            "message": "useEffect is banned in dashboard; use Suspense/use(), useSyncExternalStore, event handlers, or React 19 ref cleanups."
+          }
+        ]
+      }
+    ],
+    "no-restricted-properties": [
+      "error",
+      {
+        "object": "React",
+        "property": "useEffect",
+        "message": "useEffect is banned in dashboard; use Suspense/use(), useSyncExternalStore, event handlers, or React 19 ref cleanups."
+      }
+    ]
+  }
+}

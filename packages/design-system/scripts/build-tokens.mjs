@@ -1,10 +1,11 @@
 // tokens/tokens.json → CSS custom properties, one block per theme, type classes and @font-face rules.
 import fs from 'node:fs';
 
+const val = (v) => (typeof v === 'string' && v.startsWith('{') ? `var(--${v.slice(1, -1)})` : v);
+
 export function tokensToCss(tokens, fontBase = './fonts/') {
   const themes = tokens.color.themes.map((t) => t.id);
   const first = themes[0];
-  const val = (v) => (typeof v === 'string' && v.startsWith('{') ? `var(--${v.slice(1, -1)})` : v);
   const blocks = Object.fromEntries(themes.map((t) => [t, []]));
   for (const fam of ['color', 'shadow']) {
     for (const tok of tokens[fam]?.tokens ?? []) {

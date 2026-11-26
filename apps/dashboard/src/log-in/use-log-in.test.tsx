@@ -39,14 +39,14 @@ function comeBack() {
   fireEvent(window, back);
 }
 
-const ana = () => Promise.resolve({ name: 'Ana' });
+const ana = () => Promise.resolve({ name: 'Ana', picture: null });
 const settle = () => act(() => Promise.resolve());
 
 describe('useLogIn', () => {
   test('does not know who is there until the session answers', async () => {
     const { result } = visit({}, ana);
     expect(result.current.account).toEqual({ status: 'checking' });
-    await waitFor(() => expect(result.current.account).toEqual({ status: 'in', person: { name: 'Ana' } }));
+    await waitFor(() => expect(result.current.account).toEqual({ status: 'in', person: { name: 'Ana', picture: null } }));
   });
 
   test.each([
@@ -101,7 +101,7 @@ describe('useLogIn', () => {
     const answers: Array<(person: Person) => void> = [];
     const { moves, result } = visit({}, () => new Promise((resolve) => void answers.push(resolve)));
     act(() => result.current.goTo('/dashboard'));
-    await act(async () => answers.forEach((answer) => answer({ name: 'Ana' })));
+    await act(async () => answers.forEach((answer) => answer({ name: 'Ana', picture: null })));
     expect(moves).toEqual(['open /dashboard']);
   });
 
@@ -165,7 +165,7 @@ describe('useLogIn', () => {
   });
 
   test('coming back with Back abandons the attempt and checks who is there again', async () => {
-    const people: Array<Person | null> = [null, { name: 'Ana' }];
+    const people: Array<Person | null> = [null, { name: 'Ana', picture: null }];
     const { moves, result } = visit({}, () => Promise.resolve(people.shift() ?? null));
     await settle();
     act(() => result.current.goTo('/dashboard'));

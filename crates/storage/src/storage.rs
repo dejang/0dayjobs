@@ -1,8 +1,8 @@
-use std::path::Path;
+use std::{future::Future, path::Path, pin::Pin};
 
 use diesel::sql_query;
 use diesel_async::{
-    AsyncMigrationHarness, AsyncPgConnection, RunQueryDsl, SimpleAsyncConnection,
+    AsyncConnection, AsyncMigrationHarness, AsyncPgConnection, RunQueryDsl, SimpleAsyncConnection,
     pooled_connection::deadpool::{Object, Pool},
 };
 use diesel_migrations::{FileBasedMigrations, MigrationHarness};
@@ -29,6 +29,21 @@ impl Storage {
             .await
             .inspect_err(|error| error!(?error, "could not get a connection"))
             .map_err(Into::into)
+    }
+
+    #[instrument(name = "storage.transaction", skip_all)]
+    pub async fn transaction<T, F>(&self, body: F) -> Result<T>
+    where
+        T: Send,
+        F: for<'a> FnOnce(
+                &'a mut AsyncPgConnection,
+            ) -> Pin<Box<dyn Future<Output = Result<T>> + Send + 'a>>
+            + Send,
+    {
+        let mut connection = self.connection().await?;
+        (*connection)
+            .transaction(async move |conn| body(conn).await)
+            .await
     }
 
     #[instrument(name = "storage.migrate", skip_all)]

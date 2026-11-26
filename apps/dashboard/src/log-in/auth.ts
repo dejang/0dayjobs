@@ -25,7 +25,11 @@ export interface Notice {
 export interface Person {
   /** Empty when the backend gave none. */
   name: string;
+  /** Verified https URL to the person's profile photo, or null. */
+  picture: string | null;
 }
+
+export type MeStatus = 'authenticated' | 'unauthenticated' | 'error';
 
 export type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -67,8 +71,26 @@ export async function fetchSession(
   try {
     const body: unknown = JSON.parse(await response.text());
     const name = typeof body === 'object' && body !== null && 'name' in body ? body.name : null;
-    return { name: typeof name === 'string' ? name.trim() : '' };
+    const rawPicture = typeof body === 'object' && body !== null && 'picture' in body ? body.picture : null;
+    const trimmedPicture = typeof rawPicture === 'string' ? rawPicture.trim() : '';
+    const picture = URL.canParse(trimmedPicture) && new URL(trimmedPicture).protocol === 'https:' ? trimmedPicture : null;
+    return { name: typeof name === 'string' ? name.trim() : '', picture };
   } catch {
-    return { name: '' };
+    return { name: '', picture: null };
+  }
+}
+
+/** Checks `/me` with cookies: `'authenticated'` on 2xx, `'unauthenticated'` on 401/403, `'error'` on 5xx or network failure. */
+export async function fetchMe(
+  fetcher: Fetcher = (url, init) => fetch(url, init),
+  signal: AbortSignal = AbortSignal.timeout(5000),
+): Promise<MeStatus> {
+  try {
+    const response = await fetcher('/me', { credentials: 'include', signal });
+    if (response.ok) return 'authenticated';
+    if (response.status === 401 || response.status === 403) return 'unauthenticated';
+    return 'error';
+  } catch {
+    return 'error';
   }
 }

@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import { abandonLastProvider, beginLastProvider, confirmLastProvider, readLastProvider } from './last-provider.js';
 
+function fail(): never {
+  throw new DOMException('blocked', 'SecurityError');
+}
+
 function brokenStorage(): Storage {
-  function fail(): never {
-    throw new DOMException('blocked', 'SecurityError');
-  }
   return { length: 0, clear: fail, getItem: fail, key: fail, removeItem: fail, setItem: fail };
 }
 

@@ -1,5 +1,22 @@
 import { describe, expect, test } from 'vitest';
-import { fetchSession, readNotice, safeDestination, searchDestination } from './auth.js';
+import { fetchMe, fetchSession, readNotice, safeDestination, searchDestination } from './auth.js';
+
+function answerWith(status: number, body: string | null = null) {
+  const asked: Array<{ url: string; credentials?: RequestCredentials }> = [];
+  const fetcher = (url: string, init: RequestInit) => {
+    asked.push({ url, credentials: init.credentials });
+    return Promise.resolve(new Response(body, { status }));
+  };
+  return { asked, fetcher };
+}
+
+function abortAwareFetcher(_url: string, init: RequestInit) {
+  return init.signal?.aborted ? Promise.reject(init.signal.reason) : Promise.resolve(new Response('{}'));
+}
+
+function failingFetcher(_url: string, init: RequestInit) {
+  return init.signal?.aborted ? Promise.reject(init.signal.reason) : Promise.reject(new Error('offline'));
+}
 
 describe('safeDestination', () => {
   test.each([
@@ -57,29 +74,31 @@ describe('readNotice', () => {
 });
 
 describe('fetchSession', () => {
-  function answerWith(status: number, body: string | null = null) {
-    const asked: Array<{ url: string; credentials?: RequestCredentials }> = [];
-    const fetcher = (url: string, init: RequestInit) => {
-      asked.push({ url, credentials: init.credentials });
-      return Promise.resolve(new Response(body, { status }));
-    };
-    return { asked, fetcher };
-  }
-
   test('asks this site, with cookies', async () => {
     const { asked, fetcher } = answerWith(204);
     await fetchSession(fetcher);
     expect(asked).toEqual([{ url: '/auth/session', credentials: 'include' }]);
   });
 
-  test('gives the name of the person who is logged in', async () => {
-    const { fetcher } = answerWith(200, '{"name":" Ana Kovač "}');
-    expect(await fetchSession(fetcher)).toEqual({ name: 'Ana Kovač' });
+  test('gives the name and photo of the person who is logged in', async () => {
+    const { fetcher } = answerWith(200, '{"name":" Ana Kovač ","picture":" https://media.licdn.com/ana.jpg "}');
+    expect(await fetchSession(fetcher)).toEqual({ name: 'Ana Kovač', picture: 'https://media.licdn.com/ana.jpg' });
+  });
+
+  test.each([
+    ['http URL', '{"name":"Ana","picture":"http://media.licdn.com/ana.jpg"}'],
+    ['javascript URL', '{"name":"Ana","picture":"javascript:alert(1)"}'],
+    ['not a URL', '{"name":"Ana","picture":"not-a-url"}'],
+    ['non-string', '{"name":"Ana","picture":42}'],
+    ['missing', '{"name":"Ana"}'],
+  ])('ignores an invalid photo: %s', async (_label, body) => {
+    const { fetcher } = answerWith(200, body);
+    expect(await fetchSession(fetcher)).toEqual({ name: 'Ana', picture: null });
   });
 
   test.each([null, '', 'ok', 'null', '[]', '{}', '{"name":null}', '{"name":7}'])('is logged in without a name when the answer is %s', async (body) => {
     const { fetcher } = answerWith(200, body);
-    expect(await fetchSession(fetcher)).toEqual({ name: '' });
+    expect(await fetchSession(fetcher)).toEqual({ name: '', picture: null });
   });
 
   test.each([401, 403, 500])('nobody is logged in when the answer is %i', async (status) => {
@@ -88,7 +107,29 @@ describe('fetchSession', () => {
   });
 
   test('gives up when the deadline passes', async () => {
-    const fetcher = (_url: string, init: RequestInit) => (init.signal?.aborted ? Promise.reject(init.signal.reason) : Promise.resolve(new Response('{}')));
-    await expect(fetchSession(fetcher, AbortSignal.abort(new Error('too late')))).rejects.toThrow('too late');
+    await expect(fetchSession(abortAwareFetcher, AbortSignal.abort(new Error('too late')))).rejects.toThrow('too late');
+  });
+});
+
+describe('fetchMe', () => {
+  test('asks /me with cookies and returns authenticated on 200', async () => {
+    const { asked, fetcher } = answerWith(200, '{"user_id":"abc"}');
+    expect(await fetchMe(fetcher)).toBe('authenticated');
+    expect(asked).toEqual([{ url: '/me', credentials: 'include' }]);
+  });
+
+  test.each([401, 403])('returns unauthenticated when /me answers %i', async (status) => {
+    const { fetcher } = answerWith(status);
+    expect(await fetchMe(fetcher)).toBe('unauthenticated');
+  });
+
+  test.each([500, 502, 503])('returns error when /me answers %i', async (status) => {
+    const { fetcher } = answerWith(status);
+    expect(await fetchMe(fetcher)).toBe('error');
+  });
+
+  test('returns error when the request fails or times out', async () => {
+    expect(await fetchMe(failingFetcher)).toBe('error');
+    expect(await fetchMe(failingFetcher, AbortSignal.abort(new Error('too late')))).toBe('error');
   });
 });

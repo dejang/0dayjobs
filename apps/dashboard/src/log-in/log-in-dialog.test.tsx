@@ -55,6 +55,14 @@ describe('LogInDialog', () => {
     expect(closed).toEqual(['closed']);
   });
 
+  test('cannot be dismissed when dismissible is false', async () => {
+    const { closed } = show({ dismissible: false });
+    expect(screen.queryByRole('button', { name: /Close/ })).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    expect(closed).toEqual([]);
+    expect(screen.getByRole('dialog', { name: 'Log in to 0dayjobs' })).toBeTruthy();
+  });
+
   test('the pressed button shows progress and cannot be pressed again, and the other is disabled', async () => {
     const { pressed } = show({ openingId: 'linkedin' });
     await userEvent.click(button(/Opening LinkedIn/));

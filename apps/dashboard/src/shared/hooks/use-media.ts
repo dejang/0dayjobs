@@ -1,14 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 
-/** Whether a media query holds. False until the page runs, so the first render matches its HTML. */
+const getServerSnapshot = () => false;
+
+/** Whether a media query holds. False on the server, so hydration matches prerendered HTML. */
 export function useMedia(query: string): boolean {
-  const [holds, setHolds] = useState(false);
-  useEffect(() => {
-    const media = window.matchMedia(query);
-    const update = () => setHolds(media.matches);
-    update();
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
-  }, [query]);
-  return holds;
+  const subscribe = useCallback(
+    (onStoreChange: () => void) => {
+      const media = window.matchMedia(query);
+      media.addEventListener('change', onStoreChange);
+      return () => media.removeEventListener('change', onStoreChange);
+    },
+    [query],
+  );
+  return useSyncExternalStore(
+    subscribe,
+    () => window.matchMedia(query).matches,
+    getServerSnapshot,
+  );
 }

@@ -1,6 +1,7 @@
 use std::{env, error::Error, io};
 
-use dashboard::{ServerConfig, router};
+use dashboard::{LinkedInClient, ServerConfig, router};
+use storage::StorageBuilder;
 use tokio::{net::TcpListener, signal};
 use tracing::info;
 use tracing_subscriber::{EnvFilter, filter::LevelFilter};
@@ -16,11 +17,20 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .with_ansi(false)
         .init();
 
-    let config = ServerConfig::from_variables(|name| env::var(name).ok())?;
-    let listener = TcpListener::bind(config.bind()).await?;
-    info!(address = %listener.local_addr()?, "dashboard server listening");
+    let variable = |name: &str| env::var(name).ok();
+    let config = ServerConfig::from_variables(variable)?;
+    let storage = StorageBuilder::from_variables(variable)?.build()?;
+    let linkedin = LinkedInClient::new(config.linkedin()?)?;
+    let auth = config.auth()?;
 
-    axum::serve(listener, router(config.auth()?))
+    let listener = TcpListener::bind(config.bind()).await?;
+    info!(
+        address = %listener.local_addr()?,
+        public_origin = %config.public_origin(),
+        "dashboard server listening"
+    );
+
+    axum::serve(listener, router(auth, linkedin, storage))
         .with_graceful_shutdown(async {
             let ctrl_c = async {
                 let _ = signal::ctrl_c().await;

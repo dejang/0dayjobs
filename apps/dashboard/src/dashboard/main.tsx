@@ -1,10 +1,11 @@
 import 'pane-ui/styles.css';
 import '@/shared/logo.css';
-import './dashboard.css';
+import '@/log-in/log-in.css';
+import './dashboard-gate.css';
 import { createRoot } from 'react-dom/client';
-import { Dashboard } from './dashboard.js';
+import { DashboardGate } from './dashboard-gate.js';
 
 const root = document.getElementById('root');
 if (root === null) throw new Error('The page has no #root element.');
 
-createRoot(root).render(<Dashboard />);
+createRoot(root).render(<DashboardGate />);

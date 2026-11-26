@@ -22,16 +22,10 @@ export interface ListItemProps extends Omit<React.HTMLAttributes<HTMLElement>, '
 
 /** Molecule. A list row: leading Avatar or Icon, title, subtitle, meta, trailing Badges. */
 export function ListItem({ title, subtitle, meta, leading, trailing, selected, inactive, href, onClick, className, ...rest }: ListItemProps) {
-  const Tag: any = href ? 'a' : onClick ? 'button' : 'div';
-  return (
-    <Tag
-      href={href}
-      type={Tag === 'button' ? 'button' : undefined}
-      onClick={onClick}
-      aria-current={selected ? 'true' : undefined}
-      className={cx('pn-row', Tag !== 'div' && 'is-interactive', selected && (inactive ? 'is-selected-inactive' : 'is-selected'), className)}
-      {...rest}
-    >
+  const interactive = Boolean(href || onClick);
+  const cls = cx('pn-row', interactive && 'is-interactive', selected && (inactive ? 'is-selected-inactive' : 'is-selected'), className);
+  const content = (
+    <>
       {leading != null && <span className="pn-row__leading">{leading}</span>}
       <span className="pn-row__body">
         <span className="pn-row__top">
@@ -41,6 +35,26 @@ export function ListItem({ title, subtitle, meta, leading, trailing, selected, i
         {subtitle != null && <span className="pn-row__subtitle">{subtitle}</span>}
         {trailing != null && <span className="pn-row__trailing">{trailing}</span>}
       </span>
-    </Tag>
+    </>
+  );
+
+  if (href) {
+    return (
+      <a href={href} onClick={onClick} aria-current={selected ? 'true' : undefined} className={cls} {...rest}>
+        {content}
+      </a>
+    );
+  }
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} aria-current={selected ? 'true' : undefined} className={cls} {...rest}>
+        {content}
+      </button>
+    );
+  }
+  return (
+    <div aria-current={selected ? 'true' : undefined} className={cls} {...rest}>
+      {content}
+    </div>
   );
 }

@@ -37,10 +37,10 @@ export function Sidebar({ sections, selectedId, defaultSelectedId, onSelect, hea
     <nav className={cx('pn-sidebar', className)} aria-label={ariaLabel ?? 'Sidebar'}>
       {header != null && <div className="pn-sidebar__header">{header}</div>}
       <div className="pn-sidebar__scroll">
-        {sections.map((s, si) => (
-          <div className="pn-sidebar__section" key={si}>
+        {sections.map((s) => (
+          <div className="pn-sidebar__section" key={s.title ?? s.items.map((it) => it.id).join(',')}>
             {s.title && <div className="pn-sidebar__heading">{s.title}</div>}
-            <ul role="list">
+            <ul>
               {s.items.map((it) => {
                 const on = it.id === current;
                 return (

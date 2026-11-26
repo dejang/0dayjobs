@@ -80,10 +80,12 @@ body { background: #ffffff; }
 .masthead__nav { display: flex; gap: inherit; }
 .landing .masthead__nav a { text-decoration-color: transparent; }
 .landing .masthead__nav a:hover { text-decoration-color: currentColor; text-decoration-thickness: 2px; }
-.account { display: flex; align-items: center; justify-content: center; min-width: 104px; max-width: 220px; min-height: 48px; padding: 6px 22px; background: var(--blue); color: var(--paper) !important; }
+.account { display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 104px; max-width: 260px; min-height: 48px; padding: 6px 22px; background: var(--blue); color: var(--paper) !important; }
+.account--in:has(.account__photo) { padding: 6px 18px 6px 10px; }
 .landing a.account { text-decoration: none; }
 .account:hover { background: var(--ink); }
 .account--checking { visibility: hidden; }
+.account__photo { flex: none; width: 30px; height: 30px; border-radius: 50%; object-fit: cover; display: block; }
 
 .account__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .landing .account:focus-visible { outline-color: var(--ink); }
@@ -101,7 +103,7 @@ body { background: #ffffff; }
 .row__frame { position: relative; overflow: hidden; padding: 10px 0 calc(var(--ground) + 78px); }
 .row__frame::before { content: ""; position: absolute; inset: auto 0 78px; height: var(--ground); background: var(--ochre); }
 .row__strip { position: relative; display: flex; justify-content: space-between; gap: 4px; width: max-content; min-width: 100%; padding: 0 var(--edge); transition: transform .9s var(--ease); }
-.row__person { position: relative; flex: none; cursor: pointer; color: var(--ink); transition: color .3s, transform .5s var(--ease); }
+.row__person { position: relative; flex: none; padding: 0; border: 0; background: none; font: inherit; cursor: pointer; color: var(--ink); transition: color .3s, transform .5s var(--ease); }
 .row__figure { height: var(--figure); }
 .row__name { position: absolute; top: calc(100% + var(--ground) + 10px); left: 50%; translate: -50%; color: var(--red); font-weight: 800; white-space: nowrap; opacity: 0; transform: translateY(-8px); transition: opacity .2s; }
 .row__person--red { z-index: 1; color: var(--red); transform: translateY(9px); }
@@ -161,6 +163,8 @@ body { background: #ffffff; }
   .masthead { padding-block: 16px; }
   .masthead__logo { height: 28px; }
   .account { min-width: 92px; padding-inline: 14px; flex: 0 1 auto; }
+  .account--in:has(.account__photo) { padding: 6px 12px 6px 8px; }
+  .account__photo { width: 26px; height: 26px; }
   .masthead__home, .masthead__nav { flex: none; }
   .band { gap: 14px; padding-block: 24px 28px; }
   .band__field, .band__action { height: 60px; }

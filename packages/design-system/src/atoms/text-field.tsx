@@ -18,11 +18,14 @@ export interface TextFieldProps extends Omit<React.InputHTMLAttributes<HTMLInput
   className?: string;
 }
 
+type MarkedTextInput<T> = T & { pnTextInput?: boolean };
+
 /** Atom. A single-line text input in a bordered frame, built on Base UI Input so it wires itself into FormField. */
-export const TextField = React.forwardRef<HTMLInputElement, TextFieldProps>(function TextField(
-  { size = 'md', invalid, icon, trailing, className, disabled, type = 'text', onValueChange, ...rest },
-  ref,
-) {
+export const TextField: MarkedTextInput<React.ForwardRefExoticComponent<TextFieldProps & React.RefAttributes<HTMLInputElement>>> = React.forwardRef<
+  HTMLInputElement,
+  TextFieldProps
+>(function TextField({ size = 'md', invalid, icon, trailing, className, disabled, type = 'text', onValueChange, ...rest }, ref) {
+  const inputProps = rest as Omit<React.ComponentProps<typeof Input>, 'ref' | 'type' | 'disabled' | 'aria-invalid' | 'className' | 'onValueChange'>;
   return (
     <span className={cx('pn-field', 'pn-field--' + size, invalid && 'is-invalid', disabled && 'is-disabled', className)}>
       {icon && <Icon name={icon} size={size === 'sm' ? 'sm' : 'md'} className="pn-field__icon" />}
@@ -33,11 +36,11 @@ export const TextField = React.forwardRef<HTMLInputElement, TextFieldProps>(func
         aria-invalid={invalid || undefined}
         className="pn-field__input"
         onValueChange={onValueChange ? (v: unknown) => onValueChange(String(v ?? '')) : undefined}
-        {...(rest as any)}
+        {...inputProps}
       />
       {trailing != null && <span className="pn-field__trailing">{trailing}</span>}
     </span>
   );
 });
 
-(TextField as any).pnTextInput = true;
+TextField.pnTextInput = true;

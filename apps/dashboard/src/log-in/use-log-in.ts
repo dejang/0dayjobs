@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import { abandonLastProvider, beginLastProvider, confirmLastProvider, readLastProvider } from '@/shared/last-provider.js';
 import type { ProviderId } from '@/shared/provider-id.js';
 import { fetchSession, readNotice, safeDestination, type Notice, type Person, type Provider } from './auth.js';
@@ -33,14 +33,22 @@ export interface LogIn {
   press(provider: Provider): void;
 }
 
+const CHECKING_ACCOUNT: Account = { status: 'checking' };
+const subscribeNoop = () => () => {};
+const getTrue = () => true;
+const getFalse = () => false;
+const getServerAccount = () => CHECKING_ACCOUNT;
+
 export function useLogIn(options: UseLogInOptions = {}): LogIn {
   const [arrival] = useState(() => {
     const hasWindow = typeof window !== 'undefined';
     const search = hasWindow ? window.location.search : '';
     const origin = hasWindow ? window.location.origin : '';
+    const notice = options.notice !== undefined ? options.notice : readNotice(search);
+    if (hasWindow && notice !== null) abandonLastProvider();
     return {
       toLogIn: options.toLogIn ?? (hasWindow && window.location.pathname.replace(/\/+$/, '') === '/log-in'),
-      notice: options.notice !== undefined ? options.notice : readNotice(search),
+      notice,
       destination: options.destination ?? safeDestination(search, origin),
       home: options.home ?? '/',
     };
@@ -54,65 +62,79 @@ export function useLogIn(options: UseLogInOptions = {}): LogIn {
       },
   );
   const [who] = useState<() => Promise<Person | null>>(() => options.who ?? (() => fetchSession()));
+  const hydrated = useSyncExternalStore(subscribeNoop, getTrue, getFalse);
 
-  const [account, setAccount] = useState<Account>({ status: 'checking' });
-  const [isOpen, setOpen] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState<boolean | null>(null);
   const [notice, setNotice] = useState(arrival.notice);
   const [destination, setDestination] = useState(arrival.destination);
   const [openingId, setOpeningId] = useState<ProviderId | null>(null);
   const [lastUsedId] = useState(() => readLastProvider());
+
+  const isOpen = dialogOpen ?? (hydrated && arrival.toLogIn);
+
   const started = useRef(false);
+  const isOpenRef = useRef(isOpen);
+  const noticeRef = useRef(notice);
+  const destinationRef = useRef(destination);
+  const accountRef = useRef<Account>(CHECKING_ACCOUNT);
 
-  // Open after hydration so the first render always matches prerendered HTML.
-  useEffect(() => {
-    if (arrival.notice !== null) abandonLastProvider();
-    setOpen(arrival.toLogIn);
-  }, [arrival]);
+  const subscribeSession = useCallback(
+    (onStoreChange: () => void) => {
+      const stops: Array<() => void> = [];
 
-  const check = useCallback(() => {
-    const answers = new AbortController();
-    who().then(
-      (person) => {
-        if (answers.signal.aborted) return;
-        if (!started.current) {
-          if (person) confirmLastProvider();
-          else abandonLastProvider();
-        }
-        setAccount(person ? { status: 'in', person } : { status: 'out' });
-      },
-      () => {
-        if (!answers.signal.aborted) setAccount({ status: 'out' });
-      },
-    );
-    return () => answers.abort();
-  }, [who]);
+      function runCheck() {
+        const answers = new AbortController();
+        void who().then(
+          (person) => {
+            if (answers.signal.aborted) return;
+            if (!started.current) {
+              if (person) confirmLastProvider();
+              else abandonLastProvider();
+            }
+            accountRef.current = person ? { status: 'in', person } : { status: 'out' };
+            onStoreChange();
+            if (person && isOpenRef.current && !noticeRef.current && !started.current) {
+              if (arrival.toLogIn) browser.replace(destinationRef.current);
+              else browser.open(destinationRef.current);
+            }
+            return undefined;
+          },
+          () => {
+            if (answers.signal.aborted) return;
+            accountRef.current = { status: 'out' };
+            onStoreChange();
+            return undefined;
+          },
+        );
+        return () => answers.abort();
+      }
 
-  useEffect(check, [check]);
+      stops.push(runCheck());
 
-  // Someone already logged in has nothing to do in log in, unless there is a notice to read.
-  useEffect(() => {
-    if (!isOpen || notice || started.current || account.status !== 'in') return;
-    if (arrival.toLogIn) browser.replace(destination);
-    else browser.open(destination);
-  }, [isOpen, notice, account, arrival, browser, destination]);
+      // Browser Back (bfcache) can restore the page with a button stuck in the opening state.
+      function recover(event: PageTransitionEvent) {
+        if (!event.persisted) return;
+        started.current = false;
+        abandonLastProvider();
+        setOpeningId(null);
+        isOpenRef.current = false;
+        setDialogOpen(false);
+        stops.push(runCheck());
+      }
+      window.addEventListener('pageshow', recover);
+      return () => {
+        window.removeEventListener('pageshow', recover);
+        stops.forEach((stop) => stop());
+      };
+    },
+    [arrival.toLogIn, browser, who],
+  );
 
-  // Browser Back (bfcache) can restore the page with a button stuck in the opening state.
-  useEffect(() => {
-    const stops: Array<() => void> = [];
-    function recover(event: PageTransitionEvent) {
-      if (!event.persisted) return;
-      started.current = false;
-      abandonLastProvider();
-      setOpeningId(null);
-      setOpen(false);
-      stops.push(check());
-    }
-    window.addEventListener('pageshow', recover);
-    return () => {
-      window.removeEventListener('pageshow', recover);
-      stops.forEach((stop) => stop());
-    };
-  }, [check]);
+  const account = useSyncExternalStore(
+    subscribeSession,
+    () => accountRef.current,
+    getServerAccount,
+  );
 
   return {
     account,
@@ -121,13 +143,25 @@ export function useLogIn(options: UseLogInOptions = {}): LogIn {
     openingId,
     lastUsedId,
     goTo(page) {
-      if (account.status === 'in') return browser.open(page);
+      if (accountRef.current.status === 'in') return browser.open(page);
+      destinationRef.current = page;
       setDestination(page);
-      setOpen(true);
+      isOpenRef.current = true;
+      setDialogOpen(true);
     },
-    open: () => setOpen(true),
+    open() {
+      if (accountRef.current.status === 'in' && !noticeRef.current && !started.current) {
+        if (arrival.toLogIn) browser.replace(destinationRef.current);
+        else browser.open(destinationRef.current);
+        return;
+      }
+      isOpenRef.current = true;
+      setDialogOpen(true);
+    },
     close() {
-      setOpen(false);
+      isOpenRef.current = false;
+      setDialogOpen(false);
+      noticeRef.current = null;
       setNotice(null);
       if (arrival.toLogIn) browser.rename(arrival.home);
     },
@@ -137,7 +171,7 @@ export function useLogIn(options: UseLogInOptions = {}): LogIn {
       setOpeningId(provider.id);
       beginLastProvider(provider.id);
       const url = new URL(provider.url, window.location.origin);
-      url.searchParams.set('to', destination);
+      url.searchParams.set('to', destinationRef.current);
       browser.open(url.href);
     },
   };

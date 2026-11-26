@@ -4,7 +4,10 @@ use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use tracing::{Span, field::display, instrument};
 use uuid::Uuid;
 
-use crate::{error::Result, schema::users};
+use crate::{
+    error::Result,
+    schema::{user_identities, users},
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Queryable, Selectable)]
 #[diesel(table_name = users, check_for_backend(Pg))]
@@ -14,6 +17,7 @@ pub struct User {
     pub lname: Option<String>,
     pub email: String,
     pub date_joined: DateTime<Utc>,
+    pub picture: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Insertable)]
@@ -22,6 +26,7 @@ pub struct NewUser {
     pub fname: String,
     pub lname: Option<String>,
     pub email: String,
+    pub picture: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, AsChangeset)]
@@ -30,6 +35,7 @@ pub struct UserChanges {
     pub fname: Option<String>,
     pub lname: Option<Option<String>>,
     pub email: Option<String>,
+    pub picture: Option<Option<String>>,
 }
 
 impl User {
@@ -61,6 +67,22 @@ impl User {
     ) -> Result<Option<Self>> {
         Ok(users::table
             .filter(users::email.eq(email))
+            .select(Self::as_select())
+            .first(connection)
+            .await
+            .optional()?)
+    }
+
+    #[instrument(name = "user.find_by_identity", skip_all, fields(provider = %provider))]
+    pub async fn find_by_identity(
+        connection: &mut AsyncPgConnection,
+        provider: &str,
+        provider_subject: &str,
+    ) -> Result<Option<Self>> {
+        Ok(user_identities::table
+            .inner_join(users::table)
+            .filter(user_identities::provider.eq(provider))
+            .filter(user_identities::provider_subject.eq(provider_subject))
             .select(Self::as_select())
             .first(connection)
             .await

@@ -13,8 +13,13 @@ export interface SearchFieldProps extends Omit<TextFieldProps, 'icon' | 'trailin
   shortcut?: string[];
 }
 
+type MarkedTextInput<T> = T & { pnTextInput?: boolean };
+
 /** Molecule. TextField + search Icon + a clear Button (or a Kbd hint while empty). */
-export const SearchField = React.forwardRef<HTMLInputElement, SearchFieldProps>(function SearchField(
+export const SearchField: MarkedTextInput<React.ForwardRefExoticComponent<SearchFieldProps & React.RefAttributes<HTMLInputElement>>> = React.forwardRef<
+  HTMLInputElement,
+  SearchFieldProps
+>(function SearchField(
   { value, defaultValue, onValueChange, onChange, onKeyDown, shortcut, placeholder = 'Search', className, size = 'md', ...rest },
   forwarded,
 ) {
@@ -70,4 +75,4 @@ export const SearchField = React.forwardRef<HTMLInputElement, SearchFieldProps>(
   );
 });
 
-(SearchField as any).pnTextInput = true;
+SearchField.pnTextInput = true;

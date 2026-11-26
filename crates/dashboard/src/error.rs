@@ -12,6 +12,12 @@ pub enum ConfigError {
     InvalidSecret(#[from] jsonwebtoken::errors::Error),
     #[error("JWT_COOKIE_NAME must not be empty")]
     EmptyCookieName,
+    #[error("JWT_TTL_SECS must be a positive integer")]
+    InvalidJwtTtl,
     #[error("DASHBOARD_BIND is not a valid socket address")]
     InvalidBindAddress(#[source] AddrParseError),
+    #[error("PUBLIC_ORIGIN must be an http or https origin without a path: {0}")]
+    InvalidPublicOrigin(String),
+    #[error("LinkedIn endpoint URL is invalid")]
+    InvalidLinkedInUrl(#[from] url::ParseError),
 }

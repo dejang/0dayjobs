@@ -2,7 +2,7 @@ import * as React from 'react';
 import { cx } from '../cx.js';
 import { Icon } from '../atoms/icon.js';
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 
 export interface TableColumn {
   /** Field of the row this column shows, and its sort key. */
@@ -88,9 +88,9 @@ export function Table({
     if (!order) return rows;
     const col = columns.find((c) => c.key === order.key);
     const get = col?.sortValue ?? ((r: Row) => r[order.key]);
-    const out = [...rows].sort((a, b) => compare(get(a), get(b)));
-    return order.direction === 'desc' ? out.reverse() : out;
-  }, [rows, columns, order?.key, order?.direction]);
+    const out = rows.toSorted((a, b) => compare(get(a), get(b)));
+    return order.direction === 'desc' ? out.toReversed() : out;
+  }, [rows, columns, order]);
 
   const keyOf = (r: Row) => String(r[rowKey]);
   const selIndex = sorted.findIndex((r) => keyOf(r) === sel);
@@ -142,18 +142,19 @@ export function Table({
         <thead>
           <tr>
             {columns.map((c) => {
-              const on = order?.key === c.key;
+              const activeDirection = order?.key === c.key ? order.direction : undefined;
+              const on = activeDirection !== undefined;
               return (
                 <th
                   key={c.key}
                   scope="col"
-                  aria-sort={on ? (order!.direction === 'asc' ? 'ascending' : 'descending') : c.sortable ? 'none' : undefined}
+                  aria-sort={activeDirection === 'asc' ? 'ascending' : activeDirection === 'desc' ? 'descending' : c.sortable ? 'none' : undefined}
                   className={cx('is-' + (c.align ?? 'start'))}
                 >
                   {c.sortable ? (
                     <button type="button" className="pn-table__sort" onClick={() => toggleSort(c.key)}>
                       <span>{c.header}</span>
-                      <Icon name="chevron-down" size={12} className={cx('pn-table__arrow', on && 'is-on', on && order!.direction === 'asc' && 'is-asc')} />
+                      <Icon name="chevron-down" size={12} className={cx('pn-table__arrow', on && 'is-on', activeDirection === 'asc' && 'is-asc')} />
                     </button>
                   ) : (
                     c.header
@@ -184,7 +185,7 @@ export function Table({
               >
                 {columns.map((c) => (
                   <td key={c.key} className={cx('is-' + (c.align ?? 'start'), c.secondary && 'is-secondary')}>
-                    {c.render ? c.render(r) : r[c.key]}
+                    {c.render ? c.render(r) : (r[c.key] as React.ReactNode)}
                   </td>
                 ))}
               </tr>

@@ -1,3 +1,4 @@
+import './dashboard.css';
 import { useState } from 'react';
 import { Avatar } from 'pane-ui/atoms/avatar';
 import { Badge, type BadgeProps } from 'pane-ui/atoms/badge';
@@ -10,7 +11,6 @@ import { ContextMenu, MenuButton, type MenuEntry } from 'pane-ui/organisms/menu'
 import { Sidebar, type SidebarSection } from 'pane-ui/organisms/sidebar';
 import { toast } from 'pane-ui/organisms/toast';
 import { Toolbar } from 'pane-ui/organisms/toolbar';
-import { PaneProvider } from 'pane-ui/provider';
 import { SplitView } from 'pane-ui/templates/split-view';
 import logo from '@/shared/assets/logo-short.svg?raw';
 import { Logo } from '@/shared/logo.js';
@@ -137,153 +137,151 @@ export function Dashboard() {
   const job = JOBS.find((item) => item.id === selected) ?? FIRST_JOB;
 
   return (
-    <PaneProvider>
-      <SplitView
-        className="dashboard"
-        sidebar={
-          <Sidebar
-            aria-label="Saved searches"
-            header={
-              <div className="dashboard__sidebar-header">
-                <Logo artwork={logo} title="0dayjobs" className="dashboard__logo" />
-                <SearchField placeholder="Search jobs" shortcut={['⌘', 'K']} aria-label="Search jobs" />
-              </div>
-            }
-            sections={SIDEBAR_SECTIONS}
-            defaultSelectedId="new"
-            onSelect={(id) => toast({ title: 'Search: ' + id, message: 'The sidebar selection changed.' })}
-            footer={
-              <Button variant="plain" icon="plus" onClick={() => toast({ title: 'New search' })}>
-                New search
-              </Button>
+    <SplitView
+      className="dashboard"
+      sidebar={
+        <Sidebar
+          aria-label="Saved searches"
+          header={
+            <div className="dashboard__sidebar-header">
+              <Logo artwork={logo} title="0dayjobs" className="dashboard__logo" />
+              <SearchField placeholder="Search jobs" shortcut={['⌘', 'K']} aria-label="Search jobs" />
+            </div>
+          }
+          sections={SIDEBAR_SECTIONS}
+          defaultSelectedId="new"
+          onSelect={(id) => toast({ title: 'Search: ' + id, message: 'The sidebar selection changed.' })}
+          footer={
+            <Button variant="plain" icon="plus" onClick={() => toast({ title: 'New search' })}>
+              New search
+            </Button>
+          }
+        />
+      }
+      list={
+        <>
+          <Toolbar
+            title="New today"
+            subtitle="24 jobs"
+            trailing={
+              <>
+                <Button variant="plain" icon="sliders" iconOnly onClick={() => toast({ title: 'Filters' })}>
+                  Filters
+                </Button>
+                <MenuButton variant="plain" iconOnly icon="ellipsis" aria-label="More actions" align="end" items={ROW_MENU} />
+              </>
             }
           />
-        }
-        list={
-          <>
-            <Toolbar
-              title="New today"
-              subtitle="24 jobs"
-              trailing={
-                <>
-                  <Button variant="plain" icon="sliders" iconOnly onClick={() => toast({ title: 'Filters' })}>
-                    Filters
+          {JOBS.map((item) => (
+            <ContextMenu key={item.id} items={ROW_MENU}>
+              <ListItem
+                title={item.title}
+                subtitle={`${item.company} · ${item.location}`}
+                meta={item.posted}
+                selected={item.id === selected}
+                leading={<Avatar name={item.company} size="md" />}
+                trailing={item.badge ? <Badge tone={item.tone}>{item.badge}</Badge> : undefined}
+                onClick={() => setSelected(item.id)}
+              />
+            </ContextMenu>
+          ))}
+        </>
+      }
+      detail={
+        <>
+          <Toolbar
+            title={job.company}
+            leading={
+              <Button variant="plain" icon="sidebar" iconOnly onClick={() => {}}>
+                Toggle sidebar
+              </Button>
+            }
+            trailing={
+              <>
+                <Tooltip content="Save this job" side="left">
+                  <Button variant="plain" iconOnly icon="bookmark" tooltip={false} onClick={() => toast({ title: 'Saved', tone: 'success' })}>
+                    Save this job
                   </Button>
-                  <MenuButton variant="plain" iconOnly icon="ellipsis" aria-label="More actions" align="end" items={ROW_MENU} />
-                </>
-              }
-            />
-            {JOBS.map((item) => (
-              <ContextMenu key={item.id} items={ROW_MENU}>
-                <ListItem
-                  title={item.title}
-                  subtitle={`${item.company} · ${item.location}`}
-                  meta={item.posted}
-                  selected={item.id === selected}
-                  leading={<Avatar name={item.company} size="md" />}
-                  trailing={item.badge ? <Badge tone={item.tone}>{item.badge}</Badge> : undefined}
-                  onClick={() => setSelected(item.id)}
-                />
-              </ContextMenu>
-            ))}
-          </>
-        }
-        detail={
-          <>
-            <Toolbar
-              title={job.company}
-              leading={
-                <Button variant="plain" icon="sidebar" iconOnly onClick={() => {}}>
-                  Toggle sidebar
+                </Tooltip>
+                <Button
+                  variant="primary"
+                  icon="briefcase"
+                  onClick={() =>
+                    toast({
+                      title: 'Application sent',
+                      message: `${job.title} · ${job.company}`,
+                      tone: 'success',
+                      action: { label: 'Undo', onClick: () => toast({ title: 'Application withdrawn', tone: 'warning' }) },
+                    })
+                  }
+                >
+                  Apply
                 </Button>
-              }
-              trailing={
-                <>
-                  <Tooltip content="Save this job" side="left">
-                    <Button variant="plain" iconOnly icon="bookmark" tooltip={false} onClick={() => toast({ title: 'Saved', tone: 'success' })}>
-                      Save this job
-                    </Button>
-                  </Tooltip>
-                  <Button
-                    variant="primary"
-                    icon="briefcase"
-                    onClick={() =>
-                      toast({
-                        title: 'Application sent',
-                        message: `${job.title} · ${job.company}`,
-                        tone: 'success',
-                        action: { label: 'Undo', onClick: () => toast({ title: 'Application withdrawn', tone: 'warning' }) },
-                      })
-                    }
-                  >
-                    Apply
-                  </Button>
-                  <MenuButton variant="plain" iconOnly icon="ellipsis" aria-label="More" align="end" items={DETAIL_MENU} />
-                </>
-              }
-            />
-            <main className="dashboard__detail">
-              <div className="dashboard__row">
-                <Avatar name={job.company} size="lg" />
-                <div className="dashboard__heading">
-                  <h1 className="title-3 dashboard__title">{job.title}</h1>
-                  <div className="dashboard__subtitle">
-                    {job.company} · {job.location}
-                  </div>
+                <MenuButton variant="plain" iconOnly icon="ellipsis" aria-label="More" align="end" items={DETAIL_MENU} />
+              </>
+            }
+          />
+          <main className="dashboard__detail">
+            <div className="dashboard__row">
+              <Avatar name={job.company} size="lg" />
+              <div className="dashboard__heading">
+                <h1 className="title-3 dashboard__title">{job.title}</h1>
+                <div className="dashboard__subtitle">
+                  {job.company} · {job.location}
                 </div>
               </div>
-              <div className="dashboard__row">
-                <Badge tone={job.tone === 'accent' ? 'accent' : 'neutral'} icon="clock">
-                  Posted {job.posted} ago
-                </Badge>
-                <Badge icon="building">{job.department}</Badge>
-                <Badge icon="map-pin">{job.type}</Badge>
-                <Badge icon="briefcase">{job.salary}</Badge>
-              </div>
-              <Tabs
-                aria-label="Job detail"
-                defaultValue="description"
-                tabs={[
-                  {
-                    value: 'description',
-                    label: 'Description',
-                    content: (
-                      <div className="dashboard__panel">
-                        <p className="dashboard__copy">{job.summary}</p>
-                        <div className="dashboard__row">
-                          {job.stack.map((tech) => (
-                            <Badge key={tech}>{tech}</Badge>
-                          ))}
-                        </div>
+            </div>
+            <div className="dashboard__row">
+              <Badge tone={job.tone === 'accent' ? 'accent' : 'neutral'} icon="clock">
+                Posted {job.posted} ago
+              </Badge>
+              <Badge icon="building">{job.department}</Badge>
+              <Badge icon="map-pin">{job.type}</Badge>
+              <Badge icon="briefcase">{job.salary}</Badge>
+            </div>
+            <Tabs
+              aria-label="Job detail"
+              defaultValue="description"
+              tabs={[
+                {
+                  value: 'description',
+                  label: 'Description',
+                  content: (
+                    <div className="dashboard__panel">
+                      <p className="dashboard__copy">{job.summary}</p>
+                      <div className="dashboard__row">
+                        {job.stack.map((tech) => (
+                          <Badge key={tech}>{tech}</Badge>
+                        ))}
                       </div>
-                    ),
-                  },
-                  {
-                    value: 'notes',
-                    label: 'Notes',
-                    count: 2,
-                    content: (
-                      <div className="dashboard__notes">
-                        <p className="dashboard__note">Pipeline is Greenhouse → normaliser → Postgres. Ask about the p99.</p>
-                        <p className="dashboard__copy">Referral: Ana (platform).</p>
-                      </div>
-                    ),
-                  },
-                  {
-                    value: 'activity',
-                    label: 'Activity',
-                    content: (
-                      <div className="dashboard__panel">
-                        <p className="dashboard__copy">Nothing yet.</p>
-                      </div>
-                    ),
-                  },
-                ]}
-              />
-            </main>
-          </>
-        }
-      />
-    </PaneProvider>
+                    </div>
+                  ),
+                },
+                {
+                  value: 'notes',
+                  label: 'Notes',
+                  count: 2,
+                  content: (
+                    <div className="dashboard__notes">
+                      <p className="dashboard__note">Pipeline is Greenhouse → normaliser → Postgres. Ask about the p99.</p>
+                      <p className="dashboard__copy">Referral: Ana (platform).</p>
+                    </div>
+                  ),
+                },
+                {
+                  value: 'activity',
+                  label: 'Activity',
+                  content: (
+                    <div className="dashboard__panel">
+                      <p className="dashboard__copy">Nothing yet.</p>
+                    </div>
+                  ),
+                },
+              ]}
+            />
+          </main>
+        </>
+      }
+    />
   );
 }

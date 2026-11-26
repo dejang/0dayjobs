@@ -47,7 +47,8 @@ function publish(file: string, version: VersionHash): { manifest: { name: string
     const source = fs.readFileSync(path.join(path.dirname(file), src));
     return { name: versioned(src, version(source)), source };
   });
-  const text = JSON.stringify({ ...manifest, icons: manifest.icons.map((icon, index) => ({ ...icon, src: icons[index]?.name })) });
+  const versionedIcons = manifest.icons.map((icon, index) => Object.assign({}, icon, { src: icons[index]?.name }));
+  const text = JSON.stringify({ ...manifest, icons: versionedIcons });
   return { manifest: { name: versioned(path.basename(file), version(text)), source: text }, icons };
 }
 

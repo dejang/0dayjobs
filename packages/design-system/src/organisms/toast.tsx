@@ -38,24 +38,26 @@ let pending: Array<() => void> = [];
 export function toast(options: ToastOptions): string {
   const id = options.id ?? 'pn-toast-' + ++seq;
   const tone = options.tone ?? 'neutral';
-  const show = () => manager.add<Extra>({
-    id,
-    title: options.title,
-    description: options.message,
-    type: tone,
-    timeout: options.duration,
-    priority: tone === 'danger' ? 'high' : 'low',
-    actionProps: options.action
-      ? {
-          children: options.action.label,
-          onClick: () => {
-            options.action!.onClick();
-            manager.close(id);
-          },
-        }
-      : undefined,
-    data: { icon: options.icon, leading: options.leading },
-  });
+  const action = options.action;
+  const show = () =>
+    manager.add<Extra>({
+      id,
+      title: options.title,
+      description: options.message,
+      type: tone,
+      timeout: options.duration,
+      priority: tone === 'danger' ? 'high' : 'low',
+      actionProps: action
+        ? {
+            children: action.label,
+            onClick: () => {
+              action.onClick();
+              manager.close(id);
+            },
+          }
+        : undefined,
+      data: { icon: options.icon, leading: options.leading },
+    });
   if (mounted > 0) show();
   else pending.push(show);
   return id;

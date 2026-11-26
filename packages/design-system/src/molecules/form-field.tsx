@@ -14,7 +14,11 @@ export interface FormFieldProps extends TextFieldProps {
   /** stacked: label above (default) · inline: label in a right-aligned column to the left, as in a settings form. */
   layout?: 'stacked' | 'inline';
   /** A control to wrap instead of the default TextField (a SearchField, a SegmentedControl…). */
-  children?: React.ReactElement<any>;
+  children?: React.ReactElement<Record<string, unknown>>;
+}
+
+function isPnTextInput(type: unknown): boolean {
+  return (typeof type === 'object' || typeof type === 'function') && type !== null && 'pnTextInput' in type && Boolean((type as { pnTextInput?: boolean }).pnTextInput);
 }
 
 /** Molecule. Label + control (a TextField unless given one) + help or error, built on Base UI Field. */
@@ -25,7 +29,7 @@ export function FormField({ label, help, error, layout = 'stacked', children, cl
   let control: React.ReactElement;
   if (children) {
     // Pane's text inputs register with the Field themselves; anything else is labelled by reference.
-    const native = (children.type as any)?.pnTextInput;
+    const native = isPnTextInput(children.type);
     control = native
       ? React.cloneElement(children, { invalid: invalid || undefined, disabled: children.props.disabled ?? disabled })
       : React.cloneElement(children, { 'aria-labelledby': id + '-label', 'aria-describedby': help != null || invalid ? noteId : undefined });

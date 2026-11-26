@@ -1,6 +1,6 @@
 import { PaneProvider } from 'pane-ui/provider';
 import { useState, type SubmitEvent } from 'react';
-import { searchDestination } from '@/log-in/auth.js';
+import { searchDestination, type Person } from '@/log-in/auth.js';
 import { LogInDialog } from '@/log-in/log-in-dialog.js';
 import { useLogIn } from '@/log-in/use-log-in.js';
 import logo from '@/shared/assets/logo.svg?raw';
@@ -11,10 +11,18 @@ import zero from './pictures/zero.svg?raw';
 
 const REPO_URL = 'https://github.com/dejang/0dayjobs';
 
-export function Landing() {
+export interface LandingProps {
+  who?: () => Promise<Person | null>;
+}
+
+export function Landing({ who }: LandingProps = {}) {
   const contrast = useMedia('(prefers-contrast: more)');
-  const logIn = useLogIn();
+  const logIn = useLogIn(who ? { who } : undefined);
   const [work, setWork] = useState('');
+  const [failedPhoto, setFailedPhoto] = useState<string | null>(null);
+
+  const photo = logIn.account.status === 'in' ? logIn.account.person.picture : null;
+  const showPhoto = photo !== null && photo !== failedPhoto;
 
   function submitSearch(event: SubmitEvent) {
     event.preventDefault();
@@ -38,11 +46,20 @@ export function Landing() {
           </nav>
           {logIn.account.status === 'in' ? (
             <a
-              className="account"
+              className="account account--in"
               href="/dashboard"
               title={logIn.account.person.name || undefined}
               aria-label={logIn.account.person.name ? `${logIn.account.person.name}, open the dashboard` : undefined}
             >
+              {showPhoto && (
+                <img
+                  className="account__photo"
+                  src={photo}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  onError={() => setFailedPhoto(photo)}
+                />
+              )}
               <span className="account__name">{logIn.account.person.name || 'Dashboard'}</span>
             </a>
           ) : (

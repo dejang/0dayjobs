@@ -27,24 +27,31 @@ type Parts = typeof BaseMenu | typeof BaseContextMenu;
 function renderEntries(P: Parts, items: MenuEntry[]) {
   const hasChecks = items.some((e) => isAction(e) && e.checked !== undefined);
   const out: React.ReactNode[] = [];
-  let group: { label: string; children: React.ReactNode[]; key: number } | null = null;
+  const seen = new Map<string, number>();
+  const nextKey = (stem: string) => {
+    const count = (seen.get(stem) ?? 0) + 1;
+    seen.set(stem, count);
+    return `${stem}-${count}`;
+  };
+  let group: { label: string; children: React.ReactNode[]; key: string } | null = null;
   const flush = () => {
     if (!group) return;
     out.push(
-      <P.Group key={'g' + group.key} className="pn-menu__group">
+      <P.Group key={group.key} className="pn-menu__group">
         <P.GroupLabel className="pn-menu__heading">{group.label}</P.GroupLabel>
         {group.children}
       </P.Group>,
     );
     group = null;
   };
-  items.forEach((e, i) => {
+  items.forEach((e) => {
     if (!isAction(e)) {
       flush();
-      if (e.type === 'separator') out.push(<P.Separator key={i} className="pn-menu__sep" />);
-      else group = { label: e.label, children: [], key: i };
+      if (e.type === 'separator') out.push(<P.Separator key={nextKey('sep')} className="pn-menu__sep" />);
+      else group = { label: e.label, children: [], key: nextKey('grp-' + e.label) };
       return;
     }
+    const itemKey = nextKey('item-' + e.label);
     const inner = (
       <>
         {e.icon && <Icon name={e.icon} />}
@@ -55,7 +62,7 @@ function renderEntries(P: Parts, items: MenuEntry[]) {
     const cls = cx('pn-menu__item', e.destructive && 'is-destructive');
     const node =
       e.checked !== undefined ? (
-        <P.CheckboxItem key={i} className={cls} checked={e.checked} onCheckedChange={() => e.onSelect?.()} closeOnClick disabled={e.disabled}>
+        <P.CheckboxItem key={itemKey} className={cls} checked={e.checked} onCheckedChange={() => e.onSelect?.()} closeOnClick disabled={e.disabled}>
           <span className="pn-menu__check">
             <P.CheckboxItemIndicator>
               <Icon name="check" size="sm" />
@@ -64,7 +71,7 @@ function renderEntries(P: Parts, items: MenuEntry[]) {
           {inner}
         </P.CheckboxItem>
       ) : (
-        <P.Item key={i} className={cls} onClick={() => e.onSelect?.()} disabled={e.disabled}>
+        <P.Item key={itemKey} className={cls} onClick={() => e.onSelect?.()} disabled={e.disabled}>
           {hasChecks && <span className="pn-menu__check" />}
           {inner}
         </P.Item>
