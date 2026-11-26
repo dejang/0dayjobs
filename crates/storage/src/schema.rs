@@ -19,6 +19,34 @@ diesel::table! {
     }
 }
 
+diesel::table! {
+    jobs (id) {
+        id -> Uuid,
+        provider -> Text,
+        company_slug -> Text,
+        company_name -> Nullable<Text>,
+        external_id -> Text,
+        title -> Text,
+        location -> Nullable<Text>,
+        is_remote -> Nullable<Bool>,
+        workplace_type -> Nullable<Text>,
+        department -> Nullable<Text>,
+        published_at -> Nullable<Timestamptz>,
+        updated_at -> Nullable<Timestamptz>,
+        url -> Text,
+        apply_url -> Nullable<Text>,
+        description -> Nullable<Text>,
+        created_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
+    extractor_runs (id) {
+        id -> Uuid,
+        ran_at -> Timestamptz,
+    }
+}
+
 diesel::joinable!(user_identities -> users (user_id));
 
-diesel::allow_tables_to_appear_in_same_query!(users, user_identities);
+diesel::allow_tables_to_appear_in_same_query!(users, user_identities, jobs, extractor_runs);

@@ -5,7 +5,7 @@ pub mod lever;
 pub mod smart_recruiters;
 pub mod workable;
 
-use crate::common::{FetchResult, Result};
+use crate::common::{FetchResult, ProviderName, Result};
 use ashby::Ashby;
 use greenhouse::Greenhouse;
 use lever::Lever;
@@ -32,17 +32,21 @@ pub enum ProviderKind {
 
 impl std::fmt::Display for ProviderKind {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            ProviderKind::Greenhouse(_) => f.write_str("Greenhouse"),
-            ProviderKind::Ashby(_) => f.write_str("Ashby"),
-            ProviderKind::Workable(_) => f.write_str("Workable"),
-            ProviderKind::SmartRecruiters(_) => f.write_str("SmartRecruiters"),
-            ProviderKind::Lever(_) => f.write_str("Lever"),
-        }
+        self.name().fmt(f)
     }
 }
 
 impl ProviderKind {
+    pub fn name(&self) -> ProviderName {
+        match self {
+            Self::Greenhouse(_) => ProviderName::Greenhouse,
+            Self::Ashby(_) => ProviderName::Ashby,
+            Self::Workable(_) => ProviderName::Workable,
+            Self::SmartRecruiters(_) => ProviderName::SmartRecruiters,
+            Self::Lever(_) => ProviderName::Lever,
+        }
+    }
+
     pub async fn fetch_jobs(&self, client: &Client, slug: &str) -> Result<FetchResult> {
         match self {
             Self::Greenhouse(greenhouse) => greenhouse.fetch_jobs(client, slug).await,

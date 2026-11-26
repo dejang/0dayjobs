@@ -29,13 +29,13 @@ impl Lever {
             .into_iter()
             .map(|j| {
                 let mut desc_parts = Vec::new();
-                if let Some(d) = j.description_plain {
+                if let Some(d) = j.description.or(j.description_plain) {
                     desc_parts.push(d);
                 }
                 for list in j.lists {
-                    desc_parts.push(format!("{}\n{}", list.text, list.content));
+                    desc_parts.push(format!("<h3>{}</h3><ul>{}</ul>", list.text, list.content));
                 }
-                if let Some(a) = j.additional_plain {
+                if let Some(a) = j.additional.or(j.additional_plain) {
                     desc_parts.push(a);
                 }
                 let description = (!desc_parts.is_empty()).then(|| desc_parts.join("\n\n"));
@@ -109,9 +109,11 @@ struct LeverJob {
     apply_url: Option<String>,
     workplace_type: Option<String>,
     categories: Option<LeverCategories>,
+    description: Option<String>,
     description_plain: Option<String>,
     #[serde(default)]
     lists: Vec<LeverList>,
+    additional: Option<String>,
     additional_plain: Option<String>,
 }
 #[derive(Deserialize)]

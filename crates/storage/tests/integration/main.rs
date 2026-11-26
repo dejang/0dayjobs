@@ -1,4 +1,6 @@
 #[cfg(test)]
+mod jobs;
+#[cfg(test)]
 mod migrate;
 #[cfg(test)]
 mod storage;

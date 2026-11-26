@@ -35,7 +35,7 @@ impl Ashby {
                 updated_at: None,
                 url: j.job_url,
                 apply_url: j.apply_url,
-                description: j.description_plain.or(j.description_html),
+                description: j.description_html.or(j.description_plain),
                 detail_url: None,
             })
             .collect();
@@ -80,13 +80,13 @@ struct AshbyJob {
     id: String,
     title: String,
     location: Option<String>,
+    department: Option<String>,
     is_remote: Option<bool>,
     workplace_type: Option<String>,
-    department: Option<String>,
     published_at: Option<String>,
-    is_listed: Option<bool>,
     job_url: String,
     apply_url: Option<String>,
     description_plain: Option<String>,
     description_html: Option<String>,
+    is_listed: Option<bool>,
 }

@@ -2,7 +2,7 @@ use std::{collections::HashMap, time::Duration};
 
 use crate::{
     ats_provider::{Provider, ProviderKind, ProviderMode, ashby::AshbyBuilder},
-    common::{FetchResult, Job},
+    common::FetchResult,
     company_slugs::CompanyExtractor,
 };
 
@@ -10,6 +10,9 @@ pub mod ats_provider;
 mod common;
 mod company_slugs;
 mod error;
+mod markdown;
+
+pub use common::Job;
 
 use chrono::{TimeDelta, Utc};
 use common::Result;
@@ -30,10 +33,10 @@ impl Default for Scout {
 }
 
 impl Scout {
-    pub fn new(cutoff_hours: i64, fetch_interval: u64) -> Self {
+    pub fn new(published_cutoff: TimeDelta, interval_duration: Duration) -> Self {
         Self {
-            published_cutoff: TimeDelta::hours(cutoff_hours),
-            interval_duration: Duration::from_secs(fetch_interval),
+            published_cutoff,
+            interval_duration,
         }
     }
 
@@ -88,11 +91,7 @@ impl Scout {
         while i < slugs.len() {
             let slug = &slugs[i];
             match provider.fetch_jobs(slug, &client).await {
-                Ok(FetchResult::Ok(fetched)) => {
-                    let prunned = self.prune_jobs(fetched);
-                    println!("Extracted {slug}: {}", prunned.len());
-                    jobs.extend(prunned);
-                }
+                Ok(FetchResult::Ok(fetched)) => jobs.extend(self.prune_jobs(fetched)),
                 Ok(FetchResult::NotFound) => {}
                 Ok(FetchResult::RateLimited) => {
                     log::error!("Provider {} rate limited us.", provider.kind);
@@ -124,6 +123,7 @@ mod test {
     use crate::Scout;
 
     #[tokio::test]
+    #[ignore = "hits live Common Crawl and Ashby endpoints"]
     async fn it_works() {
         let jobs = Scout::default().run_cycle().await;
         println!("{jobs:?}");
