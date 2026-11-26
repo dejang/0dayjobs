@@ -8,7 +8,10 @@ license.workspace = true
 reqwest = { workspace = true }
 thiserror = { workspace = true }
 serde = { workspace = true, features = ["derive"]}
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"]}
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"]}
 flate2 = "1.1.11"
 serde_json.workspace = true
 urlencoding = "2.1.3"
+chrono.workspace = true
+log = "0.4.35"
+futures = "0.3.34"

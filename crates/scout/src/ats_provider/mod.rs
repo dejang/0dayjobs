@@ -30,6 +30,18 @@ pub enum ProviderKind {
     Lever(Lever),
 }
 
+impl std::fmt::Display for ProviderKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ProviderKind::Greenhouse(_) => f.write_str("Greenhouse"),
+            ProviderKind::Ashby(_) => f.write_str("Ashby"),
+            ProviderKind::Workable(_) => f.write_str("Workable"),
+            ProviderKind::SmartRecruiters(_) => f.write_str("SmartRecruiters"),
+            ProviderKind::Lever(_) => f.write_str("Lever"),
+        }
+    }
+}
+
 impl ProviderKind {
     pub async fn fetch_jobs(&self, client: &Client, slug: &str) -> Result<FetchResult> {
         match self {
@@ -87,8 +99,7 @@ impl Provider {
         }
     }
 
-    pub async fn fetch_jobs(&self, slug: &str) -> Result<FetchResult> {
-        let client = Client::builder().build()?;
-        self.kind.fetch_jobs(&client, slug).await
+    pub async fn fetch_jobs(&self, slug: &str, client: &Client) -> Result<FetchResult> {
+        self.kind.fetch_jobs(client, slug).await
     }
 }

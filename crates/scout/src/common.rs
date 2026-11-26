@@ -1,3 +1,5 @@
+use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
+
 use crate::error::ScoutError;
 
 pub type Result<T> = std::result::Result<T, ScoutError>;
@@ -28,6 +30,26 @@ pub struct Job {
     pub apply_url: Option<String>,
     pub description: Option<String>, // plain text where available, HTML otherwise
     pub detail_url: Option<String>,  // SmartRecruiters lazy full-description URL
+}
+
+impl Job {
+    pub fn published_at_utc(&self) -> Option<DateTime<Utc>> {
+        let raw = self.published_at.as_deref()?.trim();
+        DateTime::parse_from_rfc3339(raw)
+            .map(|dt| dt.to_utc())
+            .ok()
+            .or_else(|| {
+                NaiveDate::parse_from_str(raw, "%Y-%m-%d")
+                    .ok()
+                    .and_then(|date| date.and_hms_opt(0, 0, 0))
+                    .map(|ndt| ndt.and_utc())
+            })
+    }
+
+    pub fn age(&self, now: DateTime<Utc>) -> Option<TimeDelta> {
+        let published = self.published_at_utc()?;
+        Some(now.signed_duration_since(published))
+    }
 }
 
 #[derive(Debug)]
