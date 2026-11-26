@@ -1,6 +1,6 @@
 use std::{env, error::Error, io};
 
-use dashboard::{LinkedInClient, ServerConfig, router};
+use dashboard::{OAuthClients, OidcClient, ServerConfig, router};
 use storage::StorageBuilder;
 use tokio::{net::TcpListener, signal};
 use tracing::info;
@@ -20,7 +20,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let variable = |name: &str| env::var(name).ok();
     let config = ServerConfig::from_variables(variable)?;
     let storage = StorageBuilder::from_variables(variable)?.build()?;
-    let linkedin = LinkedInClient::new(config.linkedin()?)?;
+    let clients = OAuthClients {
+        linkedin: OidcClient::new(config.linkedin()?)?,
+        google: OidcClient::new(config.google()?)?,
+    };
     let auth = config.auth()?;
 
     let listener = TcpListener::bind(config.bind()).await?;
@@ -30,7 +33,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         "dashboard server listening"
     );
 
-    axum::serve(listener, router(auth, linkedin, storage))
+    axum::serve(listener, router(auth, clients, storage))
         .with_graceful_shutdown(async {
             let ctrl_c = async {
                 let _ = signal::ctrl_c().await;

@@ -14,7 +14,7 @@ mod tests {
         },
     };
     use dashboard::{
-        Claims, ConfigError, JwtAuth, LinkedInClient, LinkedInConfig, ServerConfig, router,
+        Claims, ConfigError, JwtAuth, OAuthClients, OidcClient, OidcConfig, ServerConfig, router,
     };
     use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
     use serde_json::{Value, json};
@@ -33,11 +33,14 @@ mod tests {
 
     fn test_router(auth: JwtAuth) -> Result<axum::Router, Box<dyn Error>> {
         let origin = Url::parse("http://localhost:5174")?;
-        let linkedin = LinkedInClient::new(LinkedInConfig::new("cid", "csec", origin)?)?;
+        let clients = OAuthClients {
+            linkedin: OidcClient::new(OidcConfig::linkedin("cid", "csec", origin.clone())?)?,
+            google: OidcClient::new(OidcConfig::google("gcid", "gcsec", origin)?)?,
+        };
         let storage =
             StorageBuilder::new("postgres://user:pass@127.0.0.1:5433/unused?sslmode=disable")
                 .build()?;
-        Ok(router(auth, linkedin, storage))
+        Ok(router(auth, clients, storage))
     }
 
     async fn send(
@@ -110,7 +113,7 @@ mod tests {
             Algorithm::HS256,
         )?;
         let oauth_state_token = auth
-            .oauth_state_cookie("nonce-123", "/dashboard", now)?
+            .oauth_state_cookie("linkedin", "nonce-123", "/dashboard", now)?
             .value()
             .to_string();
 
@@ -199,10 +202,38 @@ mod tests {
             "{outcome:?}"
         );
 
+        let missing_google = HashMap::from([
+            ("JWT_SECRET", secret),
+            ("LINKED_IN_APP_CLIENT_ID", "cid"),
+            ("LINKED_IN_APP_SECRET", "csec"),
+        ]);
+        let outcome =
+            ServerConfig::from_variables(|k| missing_google.get(k).map(|v| (*v).to_string()));
+        assert!(
+            matches!(outcome, Err(ConfigError::NotSet(ref name)) if name == "GOOGLE_CLIENT_ID"),
+            "{outcome:?}"
+        );
+
+        let missing_google_secret = HashMap::from([
+            ("JWT_SECRET", secret),
+            ("LINKED_IN_APP_CLIENT_ID", "cid"),
+            ("LINKED_IN_APP_SECRET", "csec"),
+            ("GOOGLE_CLIENT_ID", "gcid"),
+        ]);
+        let outcome = ServerConfig::from_variables(|k| {
+            missing_google_secret.get(k).map(|v| (*v).to_string())
+        });
+        assert!(
+            matches!(outcome, Err(ConfigError::NotSet(ref name)) if name == "GOOGLE_CLIENT_SECRET"),
+            "{outcome:?}"
+        );
+
         let short = HashMap::from([
             ("JWT_SECRET", "too-short"),
             ("LINKED_IN_APP_CLIENT_ID", "cid"),
             ("LINKED_IN_APP_SECRET", "csec"),
+            ("GOOGLE_CLIENT_ID", "gcid"),
+            ("GOOGLE_CLIENT_SECRET", "gcsec"),
         ]);
         let outcome = ServerConfig::from_variables(|k| short.get(k).map(|v| (*v).to_string()));
         assert!(
@@ -215,6 +246,8 @@ mod tests {
             ("JWT_TTL_SECS", "0"),
             ("LINKED_IN_APP_CLIENT_ID", "cid"),
             ("LINKED_IN_APP_SECRET", "csec"),
+            ("GOOGLE_CLIENT_ID", "gcid"),
+            ("GOOGLE_CLIENT_SECRET", "gcsec"),
         ]);
         let outcome = ServerConfig::from_variables(|k| bad_ttl.get(k).map(|v| (*v).to_string()));
         assert!(
@@ -227,6 +260,8 @@ mod tests {
             ("PUBLIC_ORIGIN", "https://example.com/with-path"),
             ("LINKED_IN_APP_CLIENT_ID", "cid"),
             ("LINKED_IN_APP_SECRET", "csec"),
+            ("GOOGLE_CLIENT_ID", "gcid"),
+            ("GOOGLE_CLIENT_SECRET", "gcsec"),
         ]);
         let outcome = ServerConfig::from_variables(|k| bad_origin.get(k).map(|v| (*v).to_string()));
         assert!(
@@ -242,6 +277,8 @@ mod tests {
             ("PUBLIC_ORIGIN", "https://app.zerodayjobs.dev"),
             ("LINKED_IN_APP_CLIENT_ID", "cid"),
             ("LINKED_IN_APP_SECRET", "csec"),
+            ("GOOGLE_CLIENT_ID", "gcid"),
+            ("GOOGLE_CLIENT_SECRET", "gcsec"),
         ]);
         let config = ServerConfig::from_variables(|k| valid.get(k).map(|v| (*v).to_string()))?;
         assert_eq!(config.bind().to_string(), "0.0.0.0:8080");
@@ -252,7 +289,30 @@ mod tests {
         let auth = config.auth()?;
         let cookie = auth.session_cookie("user-1", 1000)?;
         assert_eq!(cookie.secure(), Some(true));
-        assert!(config.linkedin().is_ok());
+
+        let linkedin = OidcClient::new(config.linkedin()?)?;
+        let linkedin_url = linkedin.authorization_url("state-ln");
+        assert_eq!(
+            linkedin.redirect_uri(),
+            "https://app.zerodayjobs.dev/auth/linkedin/callback"
+        );
+        assert!(
+            !linkedin_url.query_pairs().any(|(k, _)| k == "prompt"),
+            "{linkedin_url}"
+        );
+
+        let google = OidcClient::new(config.google()?)?;
+        let google_url = google.authorization_url("state-g");
+        assert_eq!(
+            google.redirect_uri(),
+            "https://app.zerodayjobs.dev/auth/google/callback"
+        );
+        assert!(
+            google_url
+                .query_pairs()
+                .any(|(k, v)| k == "prompt" && v == "select_account"),
+            "{google_url}"
+        );
 
         Ok(())
     }

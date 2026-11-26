@@ -2,7 +2,7 @@ use storage::{NewUser, NewUserIdentity, Storage, StorageError, User, UserChanges
 use tracing::warn;
 use uuid::Uuid;
 
-use super::linkedin::LinkedInProfile;
+use super::oidc::{OAuthProvider, OidcProfile};
 
 #[derive(Clone)]
 pub struct AccountService {
@@ -19,16 +19,18 @@ impl AccountService {
         User::find(&mut connection, user_id).await
     }
 
-    pub async fn sign_in_with_linkedin(
+    pub async fn sign_in_with_oauth(
         &self,
-        profile: &LinkedInProfile,
+        provider: OAuthProvider,
+        profile: &OidcProfile,
     ) -> Result<User, StorageError> {
+        let provider_name = provider.as_str().to_string();
         let profile = profile.clone();
         self.storage
             .transaction(move |conn| {
                 Box::pin(async move {
                     if let Some(existing) =
-                        User::find_by_identity(conn, "linkedin", &profile.subject).await?
+                        User::find_by_identity(conn, &provider_name, &profile.subject).await?
                     {
                         let mut sync_email = existing.email != profile.email;
                         if sync_email
@@ -37,6 +39,7 @@ impl AccountService {
                         {
                             warn!(
                                 user_id = %existing.id,
+                                provider = %provider_name,
                                 "skipping email sync because another account owns the new address"
                             );
                             sync_email = false;
@@ -64,7 +67,7 @@ impl AccountService {
                             conn,
                             &NewUserIdentity {
                                 user_id: updated.id,
-                                provider: "linkedin".into(),
+                                provider: provider_name,
                                 provider_subject: profile.subject.clone(),
                             },
                         )
@@ -86,7 +89,7 @@ impl AccountService {
                         conn,
                         &NewUserIdentity {
                             user_id: created.id,
-                            provider: "linkedin".into(),
+                            provider: provider_name,
                             provider_subject: profile.subject.clone(),
                         },
                     )

@@ -7,3 +7,5 @@ dist
 .agents
 .pi
 .env
+.DS_Store
+skills/system/run-workflow

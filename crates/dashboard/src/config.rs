@@ -3,7 +3,7 @@ use std::net::SocketAddr;
 use url::Url;
 
 use crate::{
-    auth::{JwtAuth, LinkedInConfig},
+    auth::{JwtAuth, OidcConfig},
     error::ConfigError,
 };
 
@@ -16,13 +16,15 @@ pub struct ServerConfig {
     public_origin: Url,
     linkedin_client_id: String,
     linkedin_client_secret: String,
+    google_client_id: String,
+    google_client_secret: String,
 }
 
 impl ServerConfig {
     pub fn from_variables(variable: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
         let given = |name: &str| variable(name).filter(|value| !value.is_empty());
-        let jwt_secret =
-            given("JWT_SECRET").ok_or_else(|| ConfigError::NotSet("JWT_SECRET".into()))?;
+        let required = |name: &str| given(name).ok_or_else(|| ConfigError::NotSet(name.into()));
+        let jwt_secret = required("JWT_SECRET")?;
         let bind_raw = given("DASHBOARD_BIND").unwrap_or_else(|| "127.0.0.1:3000".into());
         let bind: SocketAddr = bind_raw.parse().map_err(ConfigError::InvalidBindAddress)?;
         let cookie_name = given("JWT_COOKIE_NAME").unwrap_or_else(|| "session".into());
@@ -43,16 +45,21 @@ impl ServerConfig {
             return Err(ConfigError::InvalidPublicOrigin(public_origin_raw));
         }
 
-        let linkedin_client_id = given("LINKED_IN_APP_CLIENT_ID")
-            .ok_or_else(|| ConfigError::NotSet("LINKED_IN_APP_CLIENT_ID".into()))?;
-        let linkedin_client_secret = given("LINKED_IN_APP_SECRET")
-            .ok_or_else(|| ConfigError::NotSet("LINKED_IN_APP_SECRET".into()))?;
+        let linkedin_client_id = required("LINKED_IN_APP_CLIENT_ID")?;
+        let linkedin_client_secret = required("LINKED_IN_APP_SECRET")?;
+        let google_client_id = required("GOOGLE_CLIENT_ID")?;
+        let google_client_secret = required("GOOGLE_CLIENT_SECRET")?;
 
         // Validate eagerly so startup fails immediately on bad config.
         let _ = JwtAuth::new(&jwt_secret, &cookie_name)?.with_ttl_secs(jwt_ttl_secs)?;
-        let _ = LinkedInConfig::new(
+        let _ = OidcConfig::linkedin(
             &linkedin_client_id,
             &linkedin_client_secret,
+            public_origin.clone(),
+        )?;
+        let _ = OidcConfig::google(
+            &google_client_id,
+            &google_client_secret,
             public_origin.clone(),
         )?;
 
@@ -64,6 +71,8 @@ impl ServerConfig {
             public_origin,
             linkedin_client_id,
             linkedin_client_secret,
+            google_client_id,
+            google_client_secret,
         })
     }
 
@@ -82,10 +91,18 @@ impl ServerConfig {
             .map(|auth| auth.with_secure_cookies(secure_cookies))
     }
 
-    pub fn linkedin(&self) -> Result<LinkedInConfig, ConfigError> {
-        LinkedInConfig::new(
+    pub fn linkedin(&self) -> Result<OidcConfig, ConfigError> {
+        OidcConfig::linkedin(
             &self.linkedin_client_id,
             &self.linkedin_client_secret,
+            self.public_origin.clone(),
+        )
+    }
+
+    pub fn google(&self) -> Result<OidcConfig, ConfigError> {
+        OidcConfig::google(
+            &self.google_client_id,
+            &self.google_client_secret,
             self.public_origin.clone(),
         )
     }

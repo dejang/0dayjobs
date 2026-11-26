@@ -13,7 +13,7 @@ use uuid::Uuid;
 use super::{
     accounts::AccountService,
     jwt::{Claims, JwtAuth},
-    linkedin::LinkedInClient,
+    oidc::{OAuthProvider, OidcClient},
 };
 
 #[derive(Deserialize)]
@@ -37,22 +37,37 @@ struct SessionResponse {
 }
 
 #[derive(Clone)]
+pub struct OAuthClients {
+    pub linkedin: OidcClient,
+    pub google: OidcClient,
+}
+
+impl OAuthClients {
+    pub fn client(&self, provider: OAuthProvider) -> &OidcClient {
+        match provider {
+            OAuthProvider::LinkedIn => &self.linkedin,
+            OAuthProvider::Google => &self.google,
+        }
+    }
+}
+
+#[derive(Clone)]
 pub struct OAuthHandlers {
     auth: JwtAuth,
-    linkedin: LinkedInClient,
+    clients: OAuthClients,
     accounts: AccountService,
 }
 
 impl OAuthHandlers {
-    pub fn new(auth: JwtAuth, linkedin: LinkedInClient, accounts: AccountService) -> Self {
+    pub fn new(auth: JwtAuth, clients: OAuthClients, accounts: AccountService) -> Self {
         Self {
             auth,
-            linkedin,
+            clients,
             accounts,
         }
     }
 
-    pub fn start_linkedin(&self, query: StartQuery, jar: CookieJar) -> Response {
+    pub fn start(&self, provider: OAuthProvider, query: StartQuery, jar: CookieJar) -> Response {
         let destination = query
             .to
             .as_deref()
@@ -76,18 +91,29 @@ impl OAuthHandlers {
 
         let nonce = Uuid::new_v4().simple().to_string();
         let now = now_secs();
-        let cookie = match self.auth.oauth_state_cookie(&nonce, &destination, now) {
+        let cookie = match self.auth.oauth_state_cookie(
+            provider.as_str(),
+            &nonce,
+            &destination,
+            now,
+        ) {
             Ok(cookie) => cookie,
             Err(error) => {
-                error!(%error, "could not sign oauth state cookie");
-                return notice_redirect("failed");
+                error!(%error, provider = provider.as_str(), "could not sign oauth state cookie");
+                return notice_redirect(provider, "failed");
             }
         };
-        let authorize_url = self.linkedin.authorization_url(&nonce);
+        let authorize_url = self.clients.client(provider).authorization_url(&nonce);
         (jar.add(cookie), Redirect::to(authorize_url.as_str())).into_response()
     }
 
-    pub async fn linkedin_callback(&self, query: CallbackQuery, jar: CookieJar) -> Response {
+    pub async fn callback(
+        &self,
+        provider: OAuthProvider,
+        query: CallbackQuery,
+        jar: CookieJar,
+    ) -> Response {
+        let provider_name = provider.as_str();
         let cookie_name = self.auth.oauth_cookie_name();
         let state_cookie = jar
             .get(&cookie_name)
@@ -100,64 +126,74 @@ impl OAuthHandlers {
                     "cancelled"
                 }
                 other => {
-                    warn!(error = %other, "linkedin authorization returned an error");
+                    warn!(provider = provider_name, error = %other, "oauth authorization returned an error");
                     "failed"
                 }
             };
-            return (cleared_jar, notice_redirect(notice)).into_response();
+            return (cleared_jar, notice_redirect(provider, notice)).into_response();
         }
 
         let (Some(code), Some(state), Some(token)) = (query.code, query.state, state_cookie) else {
-            debug!("linkedin callback missing code, state, or oauth cookie");
-            return (cleared_jar, notice_redirect("failed")).into_response();
+            debug!(
+                provider = provider_name,
+                "oauth callback missing code, state, or oauth cookie"
+            );
+            return (cleared_jar, notice_redirect(provider, "failed")).into_response();
         };
 
         let flow = match self.auth.verify_oauth_state_cookie(&token) {
-            Ok(claims) if claims.nonce == state => claims,
+            Ok(claims) if claims.nonce == state && claims.provider == provider_name => claims,
             Ok(_) => {
-                debug!("linkedin callback state mismatch");
-                return (cleared_jar, notice_redirect("failed")).into_response();
+                debug!(
+                    provider = provider_name,
+                    "oauth callback state or provider mismatch"
+                );
+                return (cleared_jar, notice_redirect(provider, "failed")).into_response();
             }
             Err(error) => {
-                debug!(%error, "invalid oauth state cookie");
-                return (cleared_jar, notice_redirect("failed")).into_response();
+                debug!(%error, provider = provider_name, "invalid oauth state cookie");
+                return (cleared_jar, notice_redirect(provider, "failed")).into_response();
             }
         };
 
-        let access_token = match self.linkedin.exchange_code(&code).await {
+        let client = self.clients.client(provider);
+        let access_token = match client.exchange_code(&code).await {
             Ok(token) => token,
             Err(error) => {
-                warn!(%error, "linkedin token exchange failed");
-                return (cleared_jar, notice_redirect("failed")).into_response();
+                warn!(%error, provider = provider_name, "oauth token exchange failed");
+                return (cleared_jar, notice_redirect(provider, "failed")).into_response();
             }
         };
 
-        let profile = match self.linkedin.fetch_profile(&access_token).await {
+        let profile = match client.fetch_profile(&access_token).await {
             Ok(profile) => profile,
             Err(error) => {
-                warn!(%error, "linkedin userinfo fetch failed");
-                return (cleared_jar, notice_redirect("failed")).into_response();
+                warn!(%error, provider = provider_name, "oauth userinfo fetch failed");
+                return (cleared_jar, notice_redirect(provider, "failed")).into_response();
             }
         };
 
         if !profile.email_verified {
-            debug!("rejected linkedin sign-in with unverified email");
-            return (cleared_jar, notice_redirect("unverified")).into_response();
+            debug!(
+                provider = provider_name,
+                "rejected oauth sign-in with unverified email"
+            );
+            return (cleared_jar, notice_redirect(provider, "unverified")).into_response();
         }
 
-        let user = match self.accounts.sign_in_with_linkedin(&profile).await {
+        let user = match self.accounts.sign_in_with_oauth(provider, &profile).await {
             Ok(user) => user,
             Err(error) => {
-                error!(%error, "failed to persist linkedin sign-in");
-                return (cleared_jar, notice_redirect("failed")).into_response();
+                error!(%error, provider = provider_name, "failed to persist oauth sign-in");
+                return (cleared_jar, notice_redirect(provider, "failed")).into_response();
             }
         };
 
         let session_cookie = match self.auth.session_cookie(&user.id.to_string(), now_secs()) {
             Ok(cookie) => cookie,
             Err(error) => {
-                error!(%error, "failed to mint session cookie");
-                return (cleared_jar, notice_redirect("failed")).into_response();
+                error!(%error, provider = provider_name, "failed to mint session cookie");
+                return (cleared_jar, notice_redirect(provider, "failed")).into_response();
             }
         };
 
@@ -213,6 +249,10 @@ fn now_secs() -> u64 {
         .map_or(0, |duration| duration.as_secs())
 }
 
-fn notice_redirect(state: &str) -> Response {
-    Redirect::to(&format!("/log-in?state={state}&provider=linkedin")).into_response()
+fn notice_redirect(provider: OAuthProvider, state: &str) -> Response {
+    Redirect::to(&format!(
+        "/log-in?state={state}&provider={}",
+        provider.as_str()
+    ))
+    .into_response()
 }

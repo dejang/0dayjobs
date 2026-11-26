@@ -20,6 +20,7 @@ pub struct Claims {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OAuthStateClaims {
+    pub provider: String,
     pub nonce: String,
     pub to: String,
     pub exp: u64,
@@ -105,12 +106,14 @@ impl JwtAuth {
 
     pub fn oauth_state_cookie(
         &self,
+        provider: &str,
         nonce: &str,
         to: &str,
         now_secs: u64,
     ) -> Result<Cookie<'static>, jsonwebtoken::errors::Error> {
         let flow_ttl_secs = 600;
         let claims = OAuthStateClaims {
+            provider: provider.to_string(),
             nonce: nonce.to_string(),
             to: to.to_string(),
             exp: now_secs.saturating_add(flow_ttl_secs),

@@ -18,6 +18,6 @@ pub enum ConfigError {
     InvalidBindAddress(#[source] AddrParseError),
     #[error("PUBLIC_ORIGIN must be an http or https origin without a path: {0}")]
     InvalidPublicOrigin(String),
-    #[error("LinkedIn endpoint URL is invalid")]
-    InvalidLinkedInUrl(#[from] url::ParseError),
+    #[error("OAuth endpoint URL is invalid")]
+    InvalidOAuthUrl(#[from] url::ParseError),
 }

@@ -13,8 +13,8 @@ use serde::Serialize;
 use storage::Storage;
 
 pub use auth::{
-    AccountService, Claims, JwtAuth, LinkedInClient, LinkedInConfig, LinkedInError,
-    LinkedInProfile, OAuthStateClaims,
+    AccountService, Claims, JwtAuth, OAuthClients, OAuthProvider, OAuthStateClaims, OidcClient,
+    OidcConfig, OidcError, OidcProfile,
 };
 pub use config::ServerConfig;
 pub use error::ConfigError;
@@ -31,8 +31,8 @@ struct MeResponse {
     sub: String,
 }
 
-pub fn router(auth: JwtAuth, linkedin: LinkedInClient, storage: Storage) -> Router {
-    let oauth = OAuthHandlers::new(auth.clone(), linkedin, AccountService::new(storage));
+pub fn router(auth: JwtAuth, clients: OAuthClients, storage: Storage) -> Router {
+    let oauth = OAuthHandlers::new(auth.clone(), clients, AccountService::new(storage));
 
     let protected = Router::new()
         .route(
@@ -63,7 +63,9 @@ pub fn router(auth: JwtAuth, linkedin: LinkedInClient, storage: Storage) -> Rout
             get(
                 |State(handlers): State<OAuthHandlers>,
                  Query(query): Query<StartQuery>,
-                 jar: CookieJar| async move { handlers.start_linkedin(query, jar) },
+                 jar: CookieJar| async move {
+                    handlers.start(OAuthProvider::LinkedIn, query, jar)
+                },
             ),
         )
         .route(
@@ -72,7 +74,27 @@ pub fn router(auth: JwtAuth, linkedin: LinkedInClient, storage: Storage) -> Rout
                 |State(handlers): State<OAuthHandlers>,
                  Query(query): Query<CallbackQuery>,
                  jar: CookieJar| async move {
-                    handlers.linkedin_callback(query, jar).await
+                    handlers.callback(OAuthProvider::LinkedIn, query, jar).await
+                },
+            ),
+        )
+        .route(
+            "/auth/google",
+            get(
+                |State(handlers): State<OAuthHandlers>,
+                 Query(query): Query<StartQuery>,
+                 jar: CookieJar| async move {
+                    handlers.start(OAuthProvider::Google, query, jar)
+                },
+            ),
+        )
+        .route(
+            "/auth/google/callback",
+            get(
+                |State(handlers): State<OAuthHandlers>,
+                 Query(query): Query<CallbackQuery>,
+                 jar: CookieJar| async move {
+                    handlers.callback(OAuthProvider::Google, query, jar).await
                 },
             ),
         )
