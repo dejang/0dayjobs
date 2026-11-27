@@ -8,7 +8,8 @@ catalog:
   typescript: 7.0.2
   oxlint: 1.95.0
 
-# pnpm blocks dependency build scripts by default; this one is Vite's esbuild, whose postinstall
-# links the platform binary it needs.
+# pnpm blocks dependency build scripts by default; esbuild and workerd link their platform binaries
+# during postinstall.
 allowBuilds:
   esbuild: true
+  workerd: true

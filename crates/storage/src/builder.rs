@@ -44,10 +44,20 @@ impl StorageBuilder {
         let given = |name: &str| variable(name).filter(|value| !value.is_empty());
         let name = "DATABASE_URL";
         let database_url = given(name).ok_or_else(|| StorageError::NotSet(name.into()))?;
-        Ok(Self {
+        let mut builder = Self {
             ca_file: given("DATABASE_CA_FILE").map(Into::into),
             ..Self::new(database_url)
-        })
+        };
+        if let Some(raw) = given("DATABASE_MAX_CONNECTIONS") {
+            let parsed = raw.parse::<usize>().ok().filter(|&value| value > 0).ok_or(
+                StorageError::InvalidSetting {
+                    name: "DATABASE_MAX_CONNECTIONS",
+                    value: raw,
+                },
+            )?;
+            builder.max_connections = parsed;
+        }
+        Ok(builder)
     }
 
     pub fn ca_file(mut self, ca_file: impl Into<PathBuf>) -> Self {

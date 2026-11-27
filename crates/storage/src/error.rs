@@ -17,6 +17,8 @@ pub enum StorageError {
     Query(#[source] DieselError),
     #[error("{0} is not set")]
     NotSet(String),
+    #[error("{name} is not valid: {value}")]
+    InvalidSetting { name: &'static str, value: String },
     #[error("the database url is not valid")]
     DatabaseUrl(#[source] tokio_postgres::Error),
     #[error("no trusted certificates found: {0:?}")]

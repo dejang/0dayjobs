@@ -14,6 +14,7 @@ pub struct ServerConfig {
     cookie_name: String,
     jwt_ttl_secs: u64,
     public_origin: Url,
+    origin_secret: Option<String>,
     linkedin_client_id: String,
     linkedin_client_secret: String,
     google_client_id: String,
@@ -25,7 +26,9 @@ impl ServerConfig {
         let given = |name: &str| variable(name).filter(|value| !value.is_empty());
         let required = |name: &str| given(name).ok_or_else(|| ConfigError::NotSet(name.into()));
         let jwt_secret = required("JWT_SECRET")?;
-        let bind_raw = given("DASHBOARD_BIND").unwrap_or_else(|| "127.0.0.1:3000".into());
+        let bind_raw = given("DASHBOARD_BIND")
+            .or_else(|| given("PORT").map(|port| format!("0.0.0.0:{port}")))
+            .unwrap_or_else(|| "127.0.0.1:3000".into());
         let bind: SocketAddr = bind_raw.parse().map_err(ConfigError::InvalidBindAddress)?;
         let cookie_name = given("JWT_COOKIE_NAME").unwrap_or_else(|| "session".into());
         let seven_days_secs = 7 * 24 * 60 * 60;
@@ -45,6 +48,7 @@ impl ServerConfig {
             return Err(ConfigError::InvalidPublicOrigin(public_origin_raw));
         }
 
+        let origin_secret = given("ORIGIN_SECRET");
         let linkedin_client_id = required("LINKED_IN_APP_CLIENT_ID")?;
         let linkedin_client_secret = required("LINKED_IN_APP_SECRET")?;
         let google_client_id = required("GOOGLE_CLIENT_ID")?;
@@ -69,6 +73,7 @@ impl ServerConfig {
             cookie_name,
             jwt_ttl_secs,
             public_origin,
+            origin_secret,
             linkedin_client_id,
             linkedin_client_secret,
             google_client_id,
@@ -82,6 +87,10 @@ impl ServerConfig {
 
     pub fn public_origin(&self) -> &Url {
         &self.public_origin
+    }
+
+    pub fn origin_secret(&self) -> Option<&str> {
+        self.origin_secret.as_deref()
     }
 
     pub fn auth(&self) -> Result<JwtAuth, ConfigError> {
@@ -201,6 +210,20 @@ mod tests {
             "{outcome:?}"
         );
 
+        let cloud_run_port = HashMap::from([
+            ("JWT_SECRET", secret),
+            ("PORT", "8080"),
+            ("ORIGIN_SECRET", "edge-secret"),
+            ("LINKED_IN_APP_CLIENT_ID", "cid"),
+            ("LINKED_IN_APP_SECRET", "csec"),
+            ("GOOGLE_CLIENT_ID", "gcid"),
+            ("GOOGLE_CLIENT_SECRET", "gcsec"),
+        ]);
+        let cloud_run_config =
+            ServerConfig::from_variables(|k| cloud_run_port.get(k).map(|v| (*v).to_string()))?;
+        assert_eq!(cloud_run_config.bind().to_string(), "0.0.0.0:8080");
+        assert_eq!(cloud_run_config.origin_secret(), Some("edge-secret"));
+
         let valid = HashMap::from([
             ("JWT_SECRET", secret),
             ("DASHBOARD_BIND", "0.0.0.0:8080"),
@@ -214,6 +237,7 @@ mod tests {
         ]);
         let config = ServerConfig::from_variables(|k| valid.get(k).map(|v| (*v).to_string()))?;
         assert_eq!(config.bind().to_string(), "0.0.0.0:8080");
+        assert_eq!(config.origin_secret(), None);
         assert_eq!(
             config.public_origin().as_str(),
             "https://app.zerodayjobs.dev/"

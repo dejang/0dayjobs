@@ -17,7 +17,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let directory = env::args_os()
         .nth(1)
         .ok_or("pass the migrations directory")?;
-    let builder = StorageBuilder::from_variables(|name| env::var(name).ok())?;
+    let builder = StorageBuilder::from_variables(|name| env::var(name).ok())?.max_connections(1);
     builder.build()?.migrate(directory).await?;
     Ok(())
 }

@@ -12,6 +12,7 @@ jsonwebtoken.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 storage = { path = "../storage" }
+subtle = "2.6"
 thiserror.workspace = true
 time.workspace = true
 tokio = { workspace = true, features = ["net", "signal"] }

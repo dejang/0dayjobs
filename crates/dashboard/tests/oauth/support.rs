@@ -226,7 +226,7 @@ pub mod harness {
                 linkedin: OidcClient::new(linkedin)?,
                 google: OidcClient::new(google)?,
             };
-            Ok(router(self.auth.clone(), clients, storage))
+            Ok(router(self.auth.clone(), clients, storage, None))
         }
     }
 

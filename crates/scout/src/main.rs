@@ -64,7 +64,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
         None => 24,
     };
 
-    let storage = StorageBuilder::from_variables(variable)?.build()?;
+    // Disable statement_timeout for bulk job upserts and catalog stats refresh on small DB tiers.
+    let storage = StorageBuilder::from_variables(variable)?
+        .query_timeout(None)
+        .build()?;
     let last_run = {
         let mut conn = storage.connection().await?;
         ExtractorRun::latest(&mut conn).await?.map(|run| run.ran_at)

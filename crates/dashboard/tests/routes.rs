@@ -9,7 +9,7 @@ mod tests {
         body::{Body, to_bytes},
         http::{
             Method, Request, StatusCode,
-            header::{CONTENT_TYPE, COOKIE, SET_COOKIE},
+            header::{CACHE_CONTROL, CONTENT_TYPE, COOKIE, PRAGMA, SET_COOKIE},
         },
     };
     use chrono::{TimeDelta, Utc};
@@ -37,20 +37,24 @@ mod tests {
     fn router_with_storage(
         auth: JwtAuth,
         storage: Storage,
+        origin_secret: Option<String>,
     ) -> Result<axum::Router, Box<dyn Error + Send + Sync>> {
         let origin = Url::parse("http://localhost:5174")?;
         let clients = OAuthClients {
             linkedin: OidcClient::new(OidcConfig::linkedin("cid", "csec", origin.clone())?)?,
             google: OidcClient::new(OidcConfig::google("gcid", "gcsec", origin)?)?,
         };
-        Ok(router(auth, clients, storage))
+        Ok(router(auth, clients, storage, origin_secret))
     }
 
-    fn test_router(auth: JwtAuth) -> Result<axum::Router, Box<dyn Error + Send + Sync>> {
+    fn test_router(
+        auth: JwtAuth,
+        origin_secret: Option<String>,
+    ) -> Result<axum::Router, Box<dyn Error + Send + Sync>> {
         let storage =
             StorageBuilder::new("postgres://user:pass@127.0.0.1:5433/unused?sslmode=disable")
                 .build()?;
-        router_with_storage(auth, storage)
+        router_with_storage(auth, storage, origin_secret)
     }
 
     async fn request_api(
@@ -86,7 +90,7 @@ mod tests {
         cookie_header: Option<&str>,
         auth: JwtAuth,
     ) -> Result<(StatusCode, Value), Box<dyn Error + Send + Sync>> {
-        let app = test_router(auth)?;
+        let app = test_router(auth, None)?;
         request_api(&app, Method::GET, path, cookie_header, None).await
     }
 
@@ -251,7 +255,7 @@ mod tests {
                     "session={}",
                     auth.session_cookie("user-42", now_secs()?)?.value()
                 );
-                let app = router_with_storage(auth, storage)?;
+                let app = router_with_storage(auth, storage, None)?;
 
                 let (status, _) = request_api(&app, Method::GET, "/jobs", None, None).await?;
                 assert_eq!(status, StatusCode::UNAUTHORIZED);
@@ -380,7 +384,7 @@ mod tests {
                     auth.session_cookie(&bob_id.to_string(), now_secs()?)?
                         .value()
                 );
-                let app = router_with_storage(auth, storage)?;
+                let app = router_with_storage(auth, storage, None)?;
 
                 // Auth required
                 let (status, _) = request_api(&app, Method::GET, "/searches", None, None).await?;
@@ -513,7 +517,7 @@ mod tests {
             .method(Method::POST)
             .uri("/auth/logout")
             .body(Body::empty())?;
-        let response = test_router(auth)?.oneshot(request).await?;
+        let response = test_router(auth, None)?.oneshot(request).await?;
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
         let set_cookie = response
             .headers()
@@ -524,6 +528,60 @@ mod tests {
         assert!(set_cookie.contains("Max-Age=0"), "{set_cookie}");
         assert!(set_cookie.contains("HttpOnly"), "{set_cookie}");
         assert!(set_cookie.contains("Secure"), "{set_cookie}");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn origin_secret_protects_api_while_allowing_health_probes() -> TestResult {
+        let auth = JwtAuth::new("0123456789abcdef0123456789abcdef", "session")?;
+        let app = test_router(auth, Some("edge-secret".into()))?;
+
+        let cases = [
+            (Method::GET, "/health", None, StatusCode::OK),
+            (Method::POST, "/health", None, StatusCode::FORBIDDEN),
+            (Method::GET, "/unknown-path", None, StatusCode::FORBIDDEN),
+            (
+                Method::GET,
+                "/unknown-path",
+                Some("wrong"),
+                StatusCode::FORBIDDEN,
+            ),
+            (Method::POST, "/auth/logout", None, StatusCode::FORBIDDEN),
+            (
+                Method::POST,
+                "/auth/logout",
+                Some("wrong"),
+                StatusCode::FORBIDDEN,
+            ),
+        ];
+        for (method, path, secret, expected) in cases {
+            let mut req = Request::builder().method(method.clone()).uri(path);
+            if let Some(value) = secret {
+                req = req.header("x-origin-secret", value);
+            }
+            let response = app.clone().oneshot(req.body(Body::empty())?).await?;
+            assert_eq!(
+                response.status(),
+                expected,
+                "{method} {path} secret={secret:?}"
+            );
+        }
+
+        let valid = app
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/auth/logout")
+                    .header("x-origin-secret", "edge-secret")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(valid.status(), StatusCode::NO_CONTENT);
+        assert_eq!(
+            valid.headers().get(CACHE_CONTROL),
+            Some(&"no-store".parse()?)
+        );
+        assert_eq!(valid.headers().get(PRAGMA), Some(&"no-cache".parse()?));
         Ok(())
     }
 }

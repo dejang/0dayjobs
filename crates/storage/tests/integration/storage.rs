@@ -77,6 +77,7 @@ mod tests {
                 let storage = StorageBuilder::from_variables(|name| match name {
                     "DATABASE_URL" => Some(proxy.url.to_string()),
                     "DATABASE_CA_FILE" => Some(proxy.ca_file.display().to_string()),
+                    "DATABASE_MAX_CONNECTIONS" => Some("2".into()),
                     _ => None,
                 })?
                 .build()?;
@@ -109,6 +110,25 @@ mod tests {
         .build();
 
         assert!(storage.is_ok());
+        Ok(())
+    }
+
+    #[test]
+    fn invalid_max_connections_variable_is_rejected() -> TestResult {
+        let url = "postgres://nobody@127.0.0.1:1/nothing";
+        for bad in ["0", "-1", "abc"] {
+            let Err(error) = StorageBuilder::from_variables(|name| match name {
+                "DATABASE_URL" => Some(url.into()),
+                "DATABASE_MAX_CONNECTIONS" => Some(bad.into()),
+                _ => None,
+            }) else {
+                return Err(format!("accepted invalid max connections {bad}").into());
+            };
+            assert!(
+                error.to_string().contains("DATABASE_MAX_CONNECTIONS"),
+                "{error}"
+            );
+        }
         Ok(())
     }
 

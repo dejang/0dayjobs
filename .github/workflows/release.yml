@@ -1,0 +1,163 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+concurrency:
+  group: release-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  GCP_REGION: us-central1
+  AR_REPOSITORY: 0dayjobs
+  IMAGE_NAME: backend
+
+jobs:
+  verify:
+    name: Verify build and tests
+    uses: ./.github/workflows/ci.yml
+
+  deploy-gcp:
+    name: Build, migrate, and deploy to Google Cloud
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      api_origin: ${{ steps.service-url.outputs.url }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - id: auth
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+
+      - uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Authenticate Docker to Artifact Registry
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ${{ env.GCP_REGION }}-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.auth.outputs.access_token }}
+
+      - name: Compute image tag
+        id: meta
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_REF_TYPE}" != "tag" ]]; then
+            TAG="sha-${GITHUB_SHA::12}"
+          fi
+          IMAGE_BASE="${GCP_REGION}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${AR_REPOSITORY}/${IMAGE_NAME}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "image=${IMAGE_BASE}:${TAG}" >> "$GITHUB_OUTPUT"
+          echo "latest=${IMAGE_BASE}:latest" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push backend image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image }}
+            ${{ steps.meta.outputs.latest }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Run database migrations
+        run: |
+          gcloud run jobs update migrate \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --region "${GCP_REGION}" \
+            --image "${{ steps.meta.outputs.image }}" \
+            --quiet
+          gcloud run jobs execute migrate \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --region "${GCP_REGION}" \
+            --wait
+
+      - name: Deploy dashboard API and scout job
+        run: |
+          gcloud run deploy dashboard \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --region "${GCP_REGION}" \
+            --image "${{ steps.meta.outputs.image }}" \
+            --quiet
+          gcloud run jobs update scout \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --region "${GCP_REGION}" \
+            --image "${{ steps.meta.outputs.image }}" \
+            --quiet
+
+      - name: Read deployed Cloud Run URL
+        id: service-url
+        run: |
+          URL="$(gcloud run services describe dashboard \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --region "${GCP_REGION}" \
+            --format='value(status.url)')"
+          if [[ "${URL}" != https://* ]]; then
+            echo "Failed to resolve HTTPS Cloud Run service URL: '${URL}'" >&2
+            exit 1
+          fi
+          echo "url=${URL}" >> "$GITHUB_OUTPUT"
+
+  deploy-cloudflare:
+    name: Build and deploy frontend to Cloudflare
+    needs: deploy-gcp
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter 'dashboard...' build
+
+      - name: Validate Cloud Run origin
+        env:
+          API_ORIGIN: ${{ needs.deploy-gcp.outputs.api_origin }}
+        run: |
+          if [[ "${API_ORIGIN}" != https://* ]]; then
+            echo "Invalid API_ORIGIN from deploy-gcp: '${API_ORIGIN}'" >&2
+            exit 1
+          fi
+
+      - name: Deploy Worker and Static Assets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          API_ORIGIN: ${{ needs.deploy-gcp.outputs.api_origin }}
+        run: pnpm --filter dashboard exec wrangler deploy --var "API_ORIGIN:${API_ORIGIN}"
+
+      - name: Smoke test deployed health endpoint
+        env:
+          PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN }}
+          API_ORIGIN: ${{ needs.deploy-gcp.outputs.api_origin }}
+        run: |
+          TARGET="${PUBLIC_ORIGIN:-${API_ORIGIN}}"
+          curl -fsS --retry 3 --retry-delay 2 "${TARGET%/}/health"

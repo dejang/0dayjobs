@@ -4,15 +4,23 @@ mod error;
 mod jobs;
 mod saved_searches;
 
+use std::sync::Arc;
+
 use axum::{
     Extension, Json, Router,
     extract::{Path, Query, Request, State},
+    http::{
+        HeaderValue, Method, StatusCode,
+        header::{CACHE_CONTROL, PRAGMA},
+    },
     middleware::{self, Next},
+    response::{IntoResponse, Response},
     routing::{get, patch, post},
 };
 use axum_extra::extract::CookieJar;
 use serde::Serialize;
 use storage::Storage;
+use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
 pub use auth::{
@@ -36,7 +44,43 @@ struct MeResponse {
     sub: String,
 }
 
-pub fn router(auth: JwtAuth, clients: OAuthClients, storage: Storage) -> Router {
+async fn require_origin_secret(
+    State(expected): State<Arc<str>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if request.method() == Method::GET && request.uri().path() == "/health" {
+        return next.run(request).await;
+    }
+    let authorized = request
+        .headers()
+        .get("x-origin-secret")
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|provided| bool::from(provided.as_bytes().ct_eq(expected.as_bytes())));
+    if !authorized {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    next.run(request).await
+}
+
+async fn set_no_store_cache(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    headers
+        .entry(CACHE_CONTROL)
+        .or_insert(HeaderValue::from_static("no-store"));
+    headers
+        .entry(PRAGMA)
+        .or_insert(HeaderValue::from_static("no-cache"));
+    response
+}
+
+pub fn router(
+    auth: JwtAuth,
+    clients: OAuthClients,
+    storage: Storage,
+    origin_secret: Option<String>,
+) -> Router {
     let oauth = OAuthHandlers::new(auth.clone(), clients, AccountService::new(storage.clone()));
     let jobs = JobsHandlers::new(storage.clone());
     let searches = SavedSearchesHandlers::new(storage);
@@ -173,11 +217,23 @@ pub fn router(auth: JwtAuth, clients: OAuthClients, storage: Storage) -> Router 
         )
         .with_state(oauth);
 
-    Router::new()
+    let api = public_oauth
+        .merge(protected)
+        .layer(middleware::from_fn(set_no_store_cache));
+
+    let app = Router::new()
         .route(
             "/health",
             get(|| async { Json(HealthResponse { status: "ok" }) }),
         )
-        .merge(public_oauth)
-        .merge(protected)
+        .merge(api);
+
+    if let Some(secret) = origin_secret.filter(|value| !value.is_empty()) {
+        app.layer(middleware::from_fn_with_state(
+            Arc::<str>::from(secret),
+            require_origin_secret,
+        ))
+    } else {
+        app
+    }
 }

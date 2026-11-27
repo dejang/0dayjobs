@@ -1,0 +1,32 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "name": "0dayjobs",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-01-01",
+  "keep_vars": true,
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "run_worker_first": [
+      "/",
+      "/log-in",
+      "/log-in/",
+      "/dashboard",
+      "/dashboard/",
+      "/auth",
+      "/auth/*",
+      "/me",
+      "/jobs",
+      "/jobs/*",
+      "/searches",
+      "/searches/*",
+      "/health"
+    ]
+  },
+  "observability": {
+    "enabled": true
+  }
+}
