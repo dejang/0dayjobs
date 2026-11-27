@@ -21,6 +21,8 @@ export default defineConfig({
     proxy: {
       '/auth': { target: 'http://127.0.0.1:3000', changeOrigin: false },
       '/me': { target: 'http://127.0.0.1:3000', changeOrigin: false },
+      '/jobs': { target: 'http://127.0.0.1:3000', changeOrigin: false },
+      '/searches': { target: 'http://127.0.0.1:3000', changeOrigin: false },
     },
   },
   preview: { port: 5175 },

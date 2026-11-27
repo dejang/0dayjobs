@@ -14,6 +14,7 @@ use reqwest::{
     header::{CONTENT_LENGTH, RANGE},
 };
 use serde::Deserialize;
+use tracing::{debug, info, warn};
 
 #[derive(Clone, Debug, Deserialize)]
 struct CommonCrawlEntry {
@@ -51,9 +52,15 @@ impl CompanyExtractor {
     }
 
     pub async fn extract(&self) -> Result<HashMap<Provider, Vec<String>>> {
+        info!(
+            providers = self.providers.len(),
+            "querying latest Common Crawl index"
+        );
         let Some(latest_crawl) = self.latest_common_crawl().await? else {
+            warn!("no Common Crawl index collections found");
             return Ok(HashMap::new());
         };
+        info!(crawl_id = %latest_crawl.id, "using Common Crawl index");
 
         let mut slugs: HashMap<Provider, Vec<String>> = HashMap::new();
 
@@ -83,6 +90,11 @@ impl CompanyExtractor {
         common_crawl_segment_id: &str,
         provider: &Provider,
     ) -> Result<Vec<String>> {
+        info!(
+            provider = %provider.kind,
+            domain = provider.domain,
+            "discovering company slugs"
+        );
         // Converts a host into a Common Crawl SURT prefix:
         // - Path mode:      `jobs.ashbyhq.com` -> `com,ashbyhq,jobs)/`
         // - Subdomain mode: `recruitee.com`    -> `com,recruitee,`
@@ -111,11 +123,25 @@ impl CompanyExtractor {
         let blocks = self
             .find_cdx_blocks(&format!("{url}/cluster.idx"), &surt_mapping)
             .await?;
+        let total_blocks = blocks.len();
+        info!(
+            provider = %provider.kind,
+            blocks = total_blocks,
+            "found Common Crawl index blocks"
+        );
 
-        for block in blocks {
+        for (index, block) in blocks.into_iter().enumerate() {
             if block.length == 0 {
                 continue;
             }
+            debug!(
+                provider = %provider.kind,
+                block = index + 1,
+                total_blocks,
+                file = %block.filename,
+                bytes = block.length,
+                "reading Common Crawl block"
+            );
             let end = block.offset + block.length - 1;
             let gz_bytes = self
                 .http_range(&format!("{url}/{}", block.filename), block.offset, end)
@@ -145,11 +171,18 @@ impl CompanyExtractor {
             }
         }
 
-        Ok(slugs
+        let discovered: Vec<String> = slugs
             .values()
             .filter_map(|s| urlencoding::decode(s).ok())
             .map(|s| s.into_owned())
-            .collect())
+            .collect();
+        info!(
+            provider = %provider.kind,
+            slugs = discovered.len(),
+            "discovered company slugs"
+        );
+
+        Ok(discovered)
     }
 
     /// Binary-searches `cluster.idx` via 64 KB HTTP Range requests, then scans forward

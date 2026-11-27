@@ -1,16 +1,19 @@
 mod auth;
 mod config;
 mod error;
+mod jobs;
+mod saved_searches;
 
 use axum::{
     Extension, Json, Router,
-    extract::{Query, Request, State},
+    extract::{Path, Query, Request, State},
     middleware::{self, Next},
-    routing::{get, post},
+    routing::{get, patch, post},
 };
 use axum_extra::extract::CookieJar;
 use serde::Serialize;
 use storage::Storage;
+use uuid::Uuid;
 
 pub use auth::{
     AccountService, Claims, JwtAuth, OAuthClients, OAuthProvider, OAuthStateClaims, OidcClient,
@@ -20,6 +23,8 @@ pub use config::ServerConfig;
 pub use error::ConfigError;
 
 use auth::{CallbackQuery, OAuthHandlers, StartQuery};
+use jobs::{JobsHandlers, JobsQuery, StatsQuery};
+use saved_searches::{SavedSearchPayload, SavedSearchesHandlers};
 
 #[derive(Serialize)]
 struct HealthResponse {
@@ -32,9 +37,11 @@ struct MeResponse {
 }
 
 pub fn router(auth: JwtAuth, clients: OAuthClients, storage: Storage) -> Router {
-    let oauth = OAuthHandlers::new(auth.clone(), clients, AccountService::new(storage));
+    let oauth = OAuthHandlers::new(auth.clone(), clients, AccountService::new(storage.clone()));
+    let jobs = JobsHandlers::new(storage.clone());
+    let searches = SavedSearchesHandlers::new(storage);
 
-    let protected = Router::new()
+    let protected_oauth = Router::new()
         .route(
             "/me",
             get(|Extension(claims): Extension<Claims>| async move {
@@ -49,7 +56,65 @@ pub fn router(auth: JwtAuth, clients: OAuthClients, storage: Storage) -> Router 
                  jar: CookieJar| async move { handlers.session(claims, jar).await },
             ),
         )
-        .with_state(oauth.clone())
+        .with_state(oauth.clone());
+
+    let protected_jobs = Router::new()
+        .route(
+            "/jobs",
+            get(
+                |State(handlers): State<JobsHandlers>, Query(query): Query<JobsQuery>| async move {
+                    handlers.list(query).await
+                },
+            ),
+        )
+        .route(
+            "/jobs/stats",
+            get(
+                |State(handlers): State<JobsHandlers>, Query(query): Query<StatsQuery>| async move {
+                    handlers.stats(query).await
+                },
+            ),
+        )
+        .with_state(jobs);
+
+    let protected_searches = Router::new()
+        .route(
+            "/searches",
+            get(
+                |State(handlers): State<SavedSearchesHandlers>,
+                 Extension(claims): Extension<Claims>| async move {
+                    handlers.list(claims).await
+                },
+            )
+            .post(
+                |State(handlers): State<SavedSearchesHandlers>,
+                 Extension(claims): Extension<Claims>,
+                 Json(payload): Json<SavedSearchPayload>| async move {
+                    handlers.create(claims, payload).await
+                },
+            ),
+        )
+        .route(
+            "/searches/{id}",
+            patch(
+                |State(handlers): State<SavedSearchesHandlers>,
+                 Extension(claims): Extension<Claims>,
+                 Path(id): Path<Uuid>,
+                 Json(payload): Json<SavedSearchPayload>| async move {
+                    handlers.update(claims, id, payload).await
+                },
+            )
+            .delete(
+                |State(handlers): State<SavedSearchesHandlers>,
+                 Extension(claims): Extension<Claims>,
+                 Path(id): Path<Uuid>| async move { handlers.delete(claims, id).await },
+            ),
+        )
+        .with_state(searches);
+
+    let protected = protected_oauth
+        .merge(protected_jobs)
+        .merge(protected_searches)
         .layer(middleware::from_fn_with_state(
             auth,
             |State(auth): State<JwtAuth>, jar: CookieJar, request: Request, next: Next| async move {

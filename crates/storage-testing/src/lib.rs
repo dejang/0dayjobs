@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use diesel::sql_query;
+use diesel::{QueryableByName, sql_query, sql_types::Text};
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use storage::{Storage, StorageBuilder};
 use url::Url;
@@ -13,6 +13,26 @@ use uuid::Uuid;
 
 pub type TestError = Box<dyn Error + Send + Sync>;
 pub type TestResult = Result<(), TestError>;
+
+#[derive(QueryableByName)]
+struct SeededUserId {
+    #[diesel(sql_type = diesel::sql_types::Uuid)]
+    id: Uuid,
+}
+
+pub async fn seed_user(
+    conn: &mut AsyncPgConnection,
+    fname: &str,
+    email: &str,
+) -> Result<Uuid, TestError> {
+    let row: SeededUserId =
+        sql_query("INSERT INTO users (fname, email) VALUES ($1, $2) RETURNING id")
+            .bind::<Text, _>(fname)
+            .bind::<Text, _>(email)
+            .get_result(conn)
+            .await?;
+    Ok(row.id)
+}
 
 pub struct TestDatabase {
     server: Url,

@@ -1,8 +1,14 @@
-use std::{collections::HashMap, env, error::Error, fs, io, time::Duration};
+use std::{
+    collections::HashMap,
+    env,
+    error::Error,
+    fs, io,
+    time::{Duration, Instant},
+};
 
 use chrono::{TimeDelta, Utc};
 use scout::{Job, Scout};
-use storage::{ExtractorRun, Job as StoredJob, NewJob, StorageBuilder};
+use storage::{ExtractorRun, Job as StoredJob, JobCatalogStats, NewJob, StorageBuilder};
 use tracing::info;
 use tracing_subscriber::{EnvFilter, filter::LevelFilter};
 
@@ -16,6 +22,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .with_writer(io::stderr)
         .with_ansi(false)
         .init();
+
+    let started = Instant::now();
 
     // Load root `.env` as fallback so cron and `cargo run -p scout` work without `source .env`.
     let mut dotenv: HashMap<String, String> = HashMap::new();
@@ -65,16 +73,30 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let now = Utc::now();
     let run_interval = TimeDelta::seconds(run_interval_secs);
     let cutoff = match last_run {
-        None => TimeDelta::hours(initial_cutoff_hours),
+        None => {
+            info!(
+                initial_cutoff_hours,
+                fetch_interval_secs, "no previous scout run found; starting initial extraction"
+            );
+            TimeDelta::hours(initial_cutoff_hours)
+        }
         Some(last) => {
             let elapsed = now.signed_duration_since(last);
             if elapsed < run_interval {
                 info!(
+                    last_run = %last,
+                    elapsed_secs = elapsed.num_seconds(),
                     run_interval_secs,
                     "scout skipped; last run is within interval"
                 );
                 return Ok(());
             }
+            info!(
+                last_run = %last,
+                cutoff_secs = elapsed.num_seconds(),
+                fetch_interval_secs,
+                "scout run is due; starting extraction"
+            );
             elapsed
         }
     };
@@ -87,16 +109,29 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .map(Job::into_new_job)
         .collect();
 
-    let saved = storage
+    info!(
+        jobs = new_jobs.len(),
+        "persisting extracted jobs and refreshing catalog stats"
+    );
+    let (saved, stats) = storage
         .transaction(move |conn| {
             Box::pin(async move {
                 let rows = StoredJob::upsert_many(conn, &new_jobs).await?;
                 ExtractorRun::record(conn, now).await?;
-                Ok(rows.len())
+                let stats = JobCatalogStats::refresh(conn).await?;
+                Ok((rows.len(), stats))
             })
         })
         .await?;
 
-    info!(saved, ran_at = %now, "scout extraction complete");
+    info!(
+        saved,
+        total_jobs = stats.total_jobs,
+        remote_jobs = stats.remote_jobs,
+        companies = stats.companies.len(),
+        elapsed_secs = started.elapsed().as_secs(),
+        ran_at = %now,
+        "scout extraction complete"
+    );
     Ok(())
 }

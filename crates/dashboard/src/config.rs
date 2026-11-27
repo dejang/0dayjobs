@@ -107,3 +107,145 @@ impl ServerConfig {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use crate::{ConfigError, OidcClient, ServerConfig};
+
+    #[test]
+    fn config_from_variables_validates_required_and_optional_settings()
+    -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        let secret = "0123456789abcdef0123456789abcdef";
+
+        let empty: HashMap<&str, &str> = HashMap::new();
+        let outcome = ServerConfig::from_variables(|k| empty.get(k).map(|v| (*v).to_string()));
+        assert!(
+            matches!(outcome, Err(ConfigError::NotSet(ref name)) if name == "JWT_SECRET"),
+            "{outcome:?}"
+        );
+
+        let missing_linkedin = HashMap::from([("JWT_SECRET", secret)]);
+        let outcome =
+            ServerConfig::from_variables(|k| missing_linkedin.get(k).map(|v| (*v).to_string()));
+        assert!(
+            matches!(outcome, Err(ConfigError::NotSet(ref name)) if name == "LINKED_IN_APP_CLIENT_ID"),
+            "{outcome:?}"
+        );
+
+        let missing_google = HashMap::from([
+            ("JWT_SECRET", secret),
+            ("LINKED_IN_APP_CLIENT_ID", "cid"),
+            ("LINKED_IN_APP_SECRET", "csec"),
+        ]);
+        let outcome =
+            ServerConfig::from_variables(|k| missing_google.get(k).map(|v| (*v).to_string()));
+        assert!(
+            matches!(outcome, Err(ConfigError::NotSet(ref name)) if name == "GOOGLE_CLIENT_ID"),
+            "{outcome:?}"
+        );
+
+        let missing_google_secret = HashMap::from([
+            ("JWT_SECRET", secret),
+            ("LINKED_IN_APP_CLIENT_ID", "cid"),
+            ("LINKED_IN_APP_SECRET", "csec"),
+            ("GOOGLE_CLIENT_ID", "gcid"),
+        ]);
+        let outcome = ServerConfig::from_variables(|k| {
+            missing_google_secret.get(k).map(|v| (*v).to_string())
+        });
+        assert!(
+            matches!(outcome, Err(ConfigError::NotSet(ref name)) if name == "GOOGLE_CLIENT_SECRET"),
+            "{outcome:?}"
+        );
+
+        let short = HashMap::from([
+            ("JWT_SECRET", "too-short"),
+            ("LINKED_IN_APP_CLIENT_ID", "cid"),
+            ("LINKED_IN_APP_SECRET", "csec"),
+            ("GOOGLE_CLIENT_ID", "gcid"),
+            ("GOOGLE_CLIENT_SECRET", "gcsec"),
+        ]);
+        let outcome = ServerConfig::from_variables(|k| short.get(k).map(|v| (*v).to_string()));
+        assert!(
+            matches!(outcome, Err(ConfigError::SecretTooShort { min_bytes: 32 })),
+            "{outcome:?}"
+        );
+
+        let bad_ttl = HashMap::from([
+            ("JWT_SECRET", secret),
+            ("JWT_TTL_SECS", "0"),
+            ("LINKED_IN_APP_CLIENT_ID", "cid"),
+            ("LINKED_IN_APP_SECRET", "csec"),
+            ("GOOGLE_CLIENT_ID", "gcid"),
+            ("GOOGLE_CLIENT_SECRET", "gcsec"),
+        ]);
+        let outcome = ServerConfig::from_variables(|k| bad_ttl.get(k).map(|v| (*v).to_string()));
+        assert!(
+            matches!(outcome, Err(ConfigError::InvalidJwtTtl)),
+            "{outcome:?}"
+        );
+
+        let bad_origin = HashMap::from([
+            ("JWT_SECRET", secret),
+            ("PUBLIC_ORIGIN", "https://example.com/with-path"),
+            ("LINKED_IN_APP_CLIENT_ID", "cid"),
+            ("LINKED_IN_APP_SECRET", "csec"),
+            ("GOOGLE_CLIENT_ID", "gcid"),
+            ("GOOGLE_CLIENT_SECRET", "gcsec"),
+        ]);
+        let outcome = ServerConfig::from_variables(|k| bad_origin.get(k).map(|v| (*v).to_string()));
+        assert!(
+            matches!(outcome, Err(ConfigError::InvalidPublicOrigin(_))),
+            "{outcome:?}"
+        );
+
+        let valid = HashMap::from([
+            ("JWT_SECRET", secret),
+            ("DASHBOARD_BIND", "0.0.0.0:8080"),
+            ("JWT_COOKIE_NAME", "auth_token"),
+            ("JWT_TTL_SECS", "3600"),
+            ("PUBLIC_ORIGIN", "https://app.zerodayjobs.dev"),
+            ("LINKED_IN_APP_CLIENT_ID", "cid"),
+            ("LINKED_IN_APP_SECRET", "csec"),
+            ("GOOGLE_CLIENT_ID", "gcid"),
+            ("GOOGLE_CLIENT_SECRET", "gcsec"),
+        ]);
+        let config = ServerConfig::from_variables(|k| valid.get(k).map(|v| (*v).to_string()))?;
+        assert_eq!(config.bind().to_string(), "0.0.0.0:8080");
+        assert_eq!(
+            config.public_origin().as_str(),
+            "https://app.zerodayjobs.dev/"
+        );
+        let auth = config.auth()?;
+        let cookie = auth.session_cookie("user-1", 1000)?;
+        assert_eq!(cookie.secure(), Some(true));
+
+        let linkedin = OidcClient::new(config.linkedin()?)?;
+        let linkedin_url = linkedin.authorization_url("state-ln");
+        assert_eq!(
+            linkedin.redirect_uri(),
+            "https://app.zerodayjobs.dev/auth/linkedin/callback"
+        );
+        assert!(
+            !linkedin_url.query_pairs().any(|(k, _)| k == "prompt"),
+            "{linkedin_url}"
+        );
+
+        let google = OidcClient::new(config.google()?)?;
+        let google_url = google.authorization_url("state-g");
+        assert_eq!(
+            google.redirect_uri(),
+            "https://app.zerodayjobs.dev/auth/google/callback"
+        );
+        assert!(
+            google_url
+                .query_pairs()
+                .any(|(k, v)| k == "prompt" && v == "select_account"),
+            "{google_url}"
+        );
+
+        Ok(())
+    }
+}

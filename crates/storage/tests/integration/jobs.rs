@@ -1,8 +1,11 @@
 #[cfg(test)]
 mod tests {
     use chrono::{TimeDelta, Utc};
-    use storage::{ExtractorRun, Job, NewJob};
-    use storage_testing::TestResult;
+    use storage::{
+        ExtractorRun, Job, JobCatalogStats, JobFilter, JobPage, NewJob, NewSavedSearch,
+        SavedSearch, SavedSearchChanges,
+    };
+    use storage_testing::{TestResult, seed_user};
 
     use crate::support::database::test_database;
 
@@ -33,7 +36,6 @@ mod tests {
 
                 assert!(Job::upsert_many(&mut conn, &[]).await?.is_empty());
 
-                // Duplicate keys in the same batch are deduplicated before upsert.
                 let first_v1 = sample_job("job-1", "Senior Rust Engineer");
                 let first_v2 = sample_job("job-1", "Staff Rust Engineer");
                 let second = sample_job("job-2", "Platform Engineer");
@@ -49,7 +51,6 @@ mod tests {
                 assert_eq!(job1.title, "Staff Rust Engineer");
                 let original_id = job1.id;
 
-                // Subsequent upsert updates mutable fields in place without creating duplicates.
                 let mut updated = sample_job("job-1", "Principal Rust Engineer");
                 updated.location = Some("Berlin".into());
                 updated.is_remote = Some(false);
@@ -66,6 +67,233 @@ mod tests {
                 assert_eq!(job1_after.title, "Principal Rust Engineer");
                 assert_eq!(job1_after.location.as_deref(), Some("Berlin"));
                 assert_eq!(job1_after.is_remote, Some(false));
+                Ok(())
+            })
+            .await
+    }
+
+    #[tokio::test]
+    async fn job_page_paginates_latest_jobs_without_duplicates_when_new_jobs_arrive() -> TestResult
+    {
+        test_database()?
+            .run(|storage| async move {
+                let mut conn = storage.connection().await?;
+                let base = Utc::now() - TimeDelta::hours(10);
+                let filter = JobFilter::default();
+
+                let entries: Vec<NewJob> = [
+                    ("oldest", base),
+                    ("mid-a", base + TimeDelta::hours(2)),
+                    ("mid-b", base + TimeDelta::hours(2)),
+                    ("recent", base + TimeDelta::hours(4)),
+                    ("newest", base + TimeDelta::hours(6)),
+                ]
+                .into_iter()
+                .map(|(id, ts)| {
+                    let mut job = sample_job(id, id);
+                    job.published_at = Some(ts);
+                    job
+                })
+                .collect();
+                Job::upsert_many(&mut conn, &entries).await?;
+
+                let page1 = JobPage::load(&mut conn, 2, None, &filter).await?;
+                assert_eq!(page1.items.len(), 2);
+                assert_eq!(page1.items[0].external_id, "newest");
+                assert_eq!(page1.items[1].external_id, "recent");
+                let cursor1 = page1.next_cursor.ok_or("expected next_cursor on page 1")?;
+
+                let mut arrived = sample_job("arrived-later", "Arrived Later");
+                arrived.published_at = Some(base + TimeDelta::hours(8));
+                Job::upsert_many(&mut conn, &[arrived]).await?;
+
+                let page2 = JobPage::load(&mut conn, 2, Some(cursor1), &filter).await?;
+                assert_eq!(page2.items.len(), 2);
+                let mut mid_ids: Vec<&str> =
+                    page2.items.iter().map(|j| j.external_id.as_str()).collect();
+                mid_ids.sort_unstable();
+                assert_eq!(mid_ids, vec!["mid-a", "mid-b"]);
+                assert!(page2.items[0].id > page2.items[1].id);
+                let cursor2 = page2.next_cursor.ok_or("expected next_cursor on page 2")?;
+
+                let page3 = JobPage::load(&mut conn, 2, Some(cursor2), &filter).await?;
+                assert_eq!(page3.items.len(), 1);
+                assert_eq!(page3.items[0].external_id, "oldest");
+                assert_eq!(page3.next_cursor, None);
+
+                let empty = JobPage::load(&mut conn, 0, None, &filter).await?;
+                assert!(empty.items.is_empty());
+                assert_eq!(empty.next_cursor, None);
+
+                Ok(())
+            })
+            .await
+    }
+
+    #[tokio::test]
+    async fn job_page_filters_by_full_text_location_date_company_and_remote() -> TestResult {
+        test_database()?
+            .run(|storage| async move {
+                let mut conn = storage.connection().await?;
+                let now = Utc::now();
+
+                let mut rust_berlin = sample_job("j1", "Backend Engineer");
+                rust_berlin.description =
+                    Some("Build distributed **Postgres** pipelines in Rust.".into());
+                rust_berlin.location = Some("Berlin, Germany".into());
+                rust_berlin.is_remote = Some(false);
+                rust_berlin.workplace_type = Some("Hybrid".into());
+                rust_berlin.published_at = Some(now - TimeDelta::hours(2));
+
+                let mut rust_remote = sample_job("j2", "Senior Rust Systems Engineer");
+                rust_remote.company_slug = "northwind".into();
+                rust_remote.company_name = Some("Northwind".into());
+                rust_remote.description = Some("Own low-latency ingestion services.".into());
+                rust_remote.location = Some("Remote - EU".into());
+                rust_remote.is_remote = Some(true);
+                rust_remote.workplace_type = Some("Remote".into());
+                rust_remote.published_at = Some(now - TimeDelta::days(5));
+
+                let mut design_paris = sample_job("j3", "Product Designer");
+                design_paris.company_slug = "northwind".into();
+                design_paris.company_name = Some("Northwind".into());
+                design_paris.description = Some("Design crisp interfaces in Figma.".into());
+                design_paris.location = Some("Paris".into());
+                design_paris.is_remote = Some(false);
+                design_paris.workplace_type = Some("On-site".into());
+                design_paris.published_at = Some(now - TimeDelta::hours(1));
+
+                Job::upsert_many(&mut conn, &[rust_berlin, rust_remote, design_paris]).await?;
+
+                // Full-text matches both title ("Rust") and description ("Rust").
+                let fts = JobPage::load(
+                    &mut conn,
+                    10,
+                    None,
+                    &JobFilter {
+                        query: Some("rust".into()),
+                        ..JobFilter::default()
+                    },
+                )
+                .await?;
+                let ids: Vec<&str> = fts.items.iter().map(|j| j.external_id.as_str()).collect();
+                assert_eq!(ids, vec!["j1", "j2"]);
+
+                // Combined keywords + location + published_after narrows accurately.
+                let combined = JobPage::load(
+                    &mut conn,
+                    10,
+                    None,
+                    &JobFilter {
+                        query: Some("postgres".into()),
+                        location: Some("berlin".into()),
+                        published_after: Some(now - TimeDelta::hours(24)),
+                        ..JobFilter::default()
+                    },
+                )
+                .await?;
+                assert_eq!(combined.items.len(), 1);
+                assert_eq!(combined.items[0].external_id, "j1");
+
+                // Refreshing catalog stats writes global counts and per-company counts.
+                let refreshed = JobCatalogStats::refresh(&mut conn).await?;
+                assert_eq!(refreshed.total_jobs, 3);
+                assert_eq!(refreshed.remote_jobs, 1);
+                assert_eq!(refreshed.companies.len(), 2);
+                assert_eq!(refreshed.companies[0].slug, "northwind");
+                assert_eq!(refreshed.companies[0].job_count, 2);
+                assert_eq!(refreshed.companies[1].slug, "acme");
+                assert_eq!(refreshed.companies[1].job_count, 1);
+
+                let loaded = JobCatalogStats::load(&mut conn, 1).await?;
+                assert_eq!(loaded.total_jobs, 3);
+                assert_eq!(loaded.companies.len(), 1);
+                assert_eq!(loaded.companies[0].slug, "northwind");
+
+                Ok(())
+            })
+            .await
+    }
+
+    #[tokio::test]
+    async fn saved_searches_are_scoped_to_their_user_and_support_crud() -> TestResult {
+        test_database()?
+            .run(|storage| async move {
+                let mut conn = storage.connection().await?;
+                let alice_id = seed_user(&mut conn, "Alice", "alice@example.com").await?;
+                let bob_id = seed_user(&mut conn, "Bob", "bob@example.com").await?;
+
+                let created = SavedSearch::create(
+                    &mut conn,
+                    &NewSavedSearch {
+                        user_id: alice_id,
+                        name: "Rust in Berlin".into(),
+                        keywords: Some("rust postgres".into()),
+                        location: Some("Berlin".into()),
+                        published_within_hours: Some(24),
+                        published_after: None,
+                    },
+                )
+                .await?;
+                assert_eq!(created.name, "Rust in Berlin");
+                assert_eq!(created.published_within_hours, Some(24));
+
+                assert_eq!(
+                    SavedSearch::list_for_user(&mut conn, alice_id).await?.len(),
+                    1
+                );
+                assert!(
+                    SavedSearch::list_for_user(&mut conn, bob_id)
+                        .await?
+                        .is_empty()
+                );
+
+                // Bob cannot update or delete Alice's saved search.
+                let bob_update = SavedSearch::update_for_user(
+                    &mut conn,
+                    created.id,
+                    bob_id,
+                    &SavedSearchChanges {
+                        name: Some("Hijacked".into()),
+                        ..SavedSearchChanges::default()
+                    },
+                )
+                .await?;
+                assert_eq!(bob_update, None);
+                assert_eq!(
+                    SavedSearch::delete_for_user(&mut conn, created.id, bob_id).await?,
+                    None
+                );
+
+                // Alice can switch from relative window to custom start date.
+                let custom_since = Utc::now() - TimeDelta::days(3);
+                let updated = SavedSearch::update_for_user(
+                    &mut conn,
+                    created.id,
+                    alice_id,
+                    &SavedSearchChanges {
+                        name: Some("EU Rust".into()),
+                        published_within_hours: Some(None),
+                        published_after: Some(Some(custom_since)),
+                        ..SavedSearchChanges::default()
+                    },
+                )
+                .await?
+                .ok_or("expected updated saved search")?;
+                assert_eq!(updated.name, "EU Rust");
+                assert_eq!(updated.published_within_hours, None);
+                assert!(updated.published_after.is_some());
+
+                assert!(
+                    SavedSearch::delete_for_user(&mut conn, created.id, alice_id)
+                        .await?
+                        .is_some()
+                );
+                assert!(
+                    SavedSearch::list_for_user(&mut conn, alice_id)
+                        .await?
+                        .is_empty()
+                );
                 Ok(())
             })
             .await

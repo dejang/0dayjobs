@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use super::http::{StatusOr, get_json_or_status};
 use crate::common::{FetchResult, Job, ProviderName, Result};
 use reqwest::Client;
@@ -8,6 +10,7 @@ pub struct SmartRecruiters {
     base_url: String,
     jobs_url: String,
     page_size: usize,
+    page_delay: Duration,
 }
 
 impl SmartRecruiters {
@@ -18,6 +21,9 @@ impl SmartRecruiters {
         let mut offset = 0usize;
         let mut all_jobs = Vec::new();
         loop {
+            if offset > 0 && !self.page_delay.is_zero() {
+                tokio::time::sleep(self.page_delay).await;
+            }
             let url =
                 format!("{base_url}/v1/companies/{slug}/postings?limit={limit}&offset={offset}");
             let page = match get_json_or_status::<SrResponse>(client, &url).await? {
@@ -74,6 +80,7 @@ pub struct SmartRecruitersBuilder {
     base_url: String,
     jobs_url: String,
     page_size: usize,
+    page_delay: Duration,
 }
 
 impl Default for SmartRecruitersBuilder {
@@ -82,6 +89,7 @@ impl Default for SmartRecruitersBuilder {
             base_url: "https://api.smartrecruiters.com".into(),
             jobs_url: "https://jobs.smartrecruiters.com".into(),
             page_size: 100,
+            page_delay: Duration::from_millis(250),
         }
     }
 }
@@ -102,11 +110,17 @@ impl SmartRecruitersBuilder {
         self
     }
 
+    pub fn page_delay(mut self, page_delay: Duration) -> Self {
+        self.page_delay = page_delay;
+        self
+    }
+
     pub fn build(self) -> SmartRecruiters {
         SmartRecruiters {
             base_url: self.base_url,
             jobs_url: self.jobs_url,
             page_size: self.page_size,
+            page_delay: self.page_delay,
         }
     }
 }

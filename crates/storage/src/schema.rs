@@ -47,6 +47,48 @@ diesel::table! {
     }
 }
 
-diesel::joinable!(user_identities -> users (user_id));
+diesel::table! {
+    job_stats (id) {
+        id -> Bool,
+        total_jobs -> Int8,
+        remote_jobs -> Int8,
+        updated_at -> Timestamptz,
+    }
+}
 
-diesel::allow_tables_to_appear_in_same_query!(users, user_identities, jobs, extractor_runs);
+diesel::table! {
+    companies (provider, slug) {
+        provider -> Text,
+        slug -> Text,
+        name -> Nullable<Text>,
+        job_count -> Int8,
+        updated_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
+    saved_searches (id) {
+        id -> Uuid,
+        user_id -> Uuid,
+        name -> Text,
+        keywords -> Nullable<Text>,
+        location -> Nullable<Text>,
+        published_within_hours -> Nullable<Int4>,
+        published_after -> Nullable<Timestamptz>,
+        created_at -> Timestamptz,
+        updated_at -> Timestamptz,
+    }
+}
+
+diesel::joinable!(user_identities -> users (user_id));
+diesel::joinable!(saved_searches -> users (user_id));
+
+diesel::allow_tables_to_appear_in_same_query!(
+    users,
+    user_identities,
+    jobs,
+    extractor_runs,
+    job_stats,
+    companies,
+    saved_searches
+);

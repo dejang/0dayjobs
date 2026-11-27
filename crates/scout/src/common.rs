@@ -1,7 +1,7 @@
 use std::fmt;
 
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
-use storage::NewJob;
+use storage::{NewJob, parse_timestamp};
 
 use crate::{error::ScoutError, markdown};
 
@@ -62,9 +62,22 @@ impl Job {
         parse_timestamp(self.updated_at.as_deref()?)
     }
 
-    pub fn age(&self, now: DateTime<Utc>) -> Option<TimeDelta> {
-        let published = self.published_at_utc()?;
-        Some(now.signed_duration_since(published))
+    /// Checks whether the job could have been published within `cutoff` of `now`.
+    /// Date-only timestamps (`YYYY-MM-DD`, e.g. Workable) have 24h of precision uncertainty
+    /// because they parse to `00:00:00Z`, so their window is padded by one day.
+    pub fn is_within_cutoff(&self, now: DateTime<Utc>, cutoff: TimeDelta) -> bool {
+        let Some(raw) = self.published_at.as_deref() else {
+            return false;
+        };
+        let Some(published) = parse_timestamp(raw) else {
+            return false;
+        };
+        let effective_cutoff = if NaiveDate::parse_from_str(raw.trim(), "%Y-%m-%d").is_ok() {
+            cutoff + TimeDelta::days(1)
+        } else {
+            cutoff
+        };
+        now.signed_duration_since(published) < effective_cutoff
     }
 
     pub fn into_new_job(self) -> NewJob {
@@ -90,19 +103,6 @@ impl Job {
     }
 }
 
-fn parse_timestamp(raw: &str) -> Option<DateTime<Utc>> {
-    let trimmed = raw.trim();
-    DateTime::parse_from_rfc3339(trimmed)
-        .map(|dt| dt.to_utc())
-        .ok()
-        .or_else(|| {
-            NaiveDate::parse_from_str(trimmed, "%Y-%m-%d")
-                .ok()
-                .and_then(|date| date.and_hms_opt(0, 0, 0))
-                .map(|ndt| ndt.and_utc())
-        })
-}
-
 #[derive(Debug)]
 pub enum FetchResult {
     /// 200 OK (may be empty if the board has 0 open roles)
@@ -115,12 +115,13 @@ pub enum FetchResult {
 
 #[cfg(test)]
 mod tests {
+    use chrono::{DateTime, TimeDelta};
+
     use super::{Job, ProviderName};
 
-    #[test]
-    fn into_new_job_converts_html_description_to_markdown() {
-        let job = Job {
-            provider: ProviderName::Ashby,
+    fn sample_job(provider: ProviderName, published_at: Option<&str>) -> Job {
+        Job {
+            provider,
             company_slug: "acme".into(),
             company_name: Some("Acme".into()),
             external_id: "123".into(),
@@ -129,18 +130,45 @@ mod tests {
             is_remote: Some(true),
             workplace_type: Some("Remote".into()),
             department: Some("Engineering".into()),
-            published_at: Some("2026-11-26T10:00:00Z".into()),
+            published_at: published_at.map(str::to_string),
             updated_at: None,
             url: "https://jobs.ashbyhq.com/acme/123".into(),
             apply_url: None,
             description: Some("<h2>Role</h2><p>Build <strong>things</strong>.</p>".into()),
             detail_url: None,
-        };
+        }
+    }
 
+    #[test]
+    fn into_new_job_converts_html_description_to_markdown() {
+        let job = sample_job(ProviderName::Ashby, Some("2026-11-26T10:00:00Z"));
         let new_job = job.into_new_job();
         assert_eq!(
             new_job.description.as_deref(),
             Some("## Role\n\nBuild **things**.")
+        );
+    }
+
+    #[test]
+    fn date_only_published_at_is_kept_when_day_overlaps_cutoff() {
+        let now = DateTime::parse_from_rfc3339("2026-11-26T20:30:00Z")
+            .expect("valid timestamp")
+            .to_utc();
+        let cutoff = TimeDelta::hours(6);
+
+        assert!(
+            sample_job(ProviderName::Workable, Some("2026-11-26")).is_within_cutoff(now, cutoff)
+        );
+        assert!(
+            !sample_job(ProviderName::Workable, Some("2026-11-25")).is_within_cutoff(now, cutoff)
+        );
+        assert!(
+            sample_job(ProviderName::Ashby, Some("2026-11-26T16:00:00Z"))
+                .is_within_cutoff(now, cutoff)
+        );
+        assert!(
+            !sample_job(ProviderName::Ashby, Some("2026-11-26T10:00:00Z"))
+                .is_within_cutoff(now, cutoff)
         );
     }
 }

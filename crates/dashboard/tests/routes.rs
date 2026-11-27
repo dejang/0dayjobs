@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
     use std::{
-        collections::HashMap,
         error::Error,
         time::{SystemTime, UNIX_EPOCH},
     };
@@ -10,51 +9,68 @@ mod tests {
         body::{Body, to_bytes},
         http::{
             Method, Request, StatusCode,
-            header::{COOKIE, SET_COOKIE},
+            header::{CONTENT_TYPE, COOKIE, SET_COOKIE},
         },
     };
-    use dashboard::{
-        Claims, ConfigError, JwtAuth, OAuthClients, OidcClient, OidcConfig, ServerConfig, router,
-    };
+    use chrono::{TimeDelta, Utc};
+    use dashboard::{Claims, JwtAuth, OAuthClients, OidcClient, OidcConfig, router};
     use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
     use serde_json::{Value, json};
-    use storage::StorageBuilder;
+    use storage::{Job, JobCatalogStats, NewJob, Storage, StorageBuilder};
+    use storage_testing::{TestDatabase, TestResult, seed_user};
     use tower::ServiceExt;
     use url::Url;
 
-    fn now_secs() -> Result<u64, Box<dyn Error>> {
+    fn now_secs() -> Result<u64, Box<dyn Error + Send + Sync>> {
         Ok(SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs())
     }
 
-    fn sign(claims: &Claims, secret: &str, algorithm: Algorithm) -> Result<String, Box<dyn Error>> {
+    fn sign(
+        claims: &Claims,
+        secret: &str,
+        algorithm: Algorithm,
+    ) -> Result<String, Box<dyn Error + Send + Sync>> {
         let key = EncodingKey::from_secret(secret.as_bytes())?;
         Ok(encode(&Header::new(algorithm), claims, &key)?)
     }
 
-    fn test_router(auth: JwtAuth) -> Result<axum::Router, Box<dyn Error>> {
+    fn router_with_storage(
+        auth: JwtAuth,
+        storage: Storage,
+    ) -> Result<axum::Router, Box<dyn Error + Send + Sync>> {
         let origin = Url::parse("http://localhost:5174")?;
         let clients = OAuthClients {
             linkedin: OidcClient::new(OidcConfig::linkedin("cid", "csec", origin.clone())?)?,
             google: OidcClient::new(OidcConfig::google("gcid", "gcsec", origin)?)?,
         };
-        let storage =
-            StorageBuilder::new("postgres://user:pass@127.0.0.1:5433/unused?sslmode=disable")
-                .build()?;
         Ok(router(auth, clients, storage))
     }
 
-    async fn send(
+    fn test_router(auth: JwtAuth) -> Result<axum::Router, Box<dyn Error + Send + Sync>> {
+        let storage =
+            StorageBuilder::new("postgres://user:pass@127.0.0.1:5433/unused?sslmode=disable")
+                .build()?;
+        router_with_storage(auth, storage)
+    }
+
+    async fn request_api(
+        app: &axum::Router,
+        method: Method,
         path: &str,
         cookie_header: Option<&str>,
-        auth: JwtAuth,
-    ) -> Result<(StatusCode, Value), Box<dyn Error>> {
-        let mut builder = Request::builder().method(Method::GET).uri(path);
+        payload: Option<Value>,
+    ) -> Result<(StatusCode, Value), Box<dyn Error + Send + Sync>> {
+        let mut builder = Request::builder().method(method).uri(path);
         if let Some(cookie) = cookie_header {
             builder = builder.header(COOKIE, cookie);
         }
-        let response = test_router(auth)?
-            .oneshot(builder.body(Body::empty())?)
-            .await?;
+        let body = if let Some(json_body) = payload {
+            builder = builder.header(CONTENT_TYPE, "application/json");
+            Body::from(serde_json::to_vec(&json_body)?)
+        } else {
+            Body::empty()
+        };
+        let response = app.clone().oneshot(builder.body(body)?).await?;
         let status = response.status();
         let bytes = to_bytes(response.into_body(), usize::MAX).await?;
         let body = if bytes.is_empty() {
@@ -65,9 +81,18 @@ mod tests {
         Ok((status, body))
     }
 
+    async fn send(
+        path: &str,
+        cookie_header: Option<&str>,
+        auth: JwtAuth,
+    ) -> Result<(StatusCode, Value), Box<dyn Error + Send + Sync>> {
+        let app = test_router(auth)?;
+        request_api(&app, Method::GET, path, cookie_header, None).await
+    }
+
     #[tokio::test]
-    async fn public_health_route_allows_unauthenticated_and_invalid_cookie_requests()
-    -> Result<(), Box<dyn Error>> {
+    async fn public_health_route_allows_unauthenticated_and_invalid_cookie_requests() -> TestResult
+    {
         let auth = JwtAuth::new("0123456789abcdef0123456789abcdef", "session")?;
 
         for cookie in [None, Some("session=not-a-jwt")] {
@@ -80,8 +105,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn protected_route_rejects_missing_invalid_and_expired_cookies()
-    -> Result<(), Box<dyn Error>> {
+    async fn protected_route_rejects_missing_invalid_and_expired_cookies() -> TestResult {
         let secret = "0123456789abcdef0123456789abcdef";
         let auth = JwtAuth::new(secret, "session")?;
         let now = now_secs()?;
@@ -143,7 +167,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn protected_route_accepts_valid_jwt_cookie() -> Result<(), Box<dyn Error>> {
+    async fn protected_route_accepts_valid_jwt_cookie() -> TestResult {
         let secret = "0123456789abcdef0123456789abcdef";
         let auth = JwtAuth::new(secret, "session")?;
         let claims = Claims {
@@ -161,7 +185,328 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn logout_clears_session_cookie() -> Result<(), Box<dyn Error>> {
+    async fn jobs_route_requires_auth_paginates_filters_and_serves_stats() -> TestResult {
+        TestDatabase::from_env()?
+            .run(|storage| async move {
+                let mut conn = storage.connection().await?;
+                let now = Utc::now();
+                let entries = vec![
+                    NewJob {
+                        provider: "ashby".into(),
+                        company_slug: "acme".into(),
+                        company_name: Some("Acme".into()),
+                        external_id: "job-1".into(),
+                        title: "Oldest Rust Role".into(),
+                        location: Some("Berlin, Germany".into()),
+                        is_remote: Some(false),
+                        workplace_type: Some("OnSite".into()),
+                        department: Some("Platform".into()),
+                        published_at: Some(now - TimeDelta::days(10)),
+                        updated_at: None,
+                        url: "https://jobs.ashbyhq.com/acme/job-1".into(),
+                        apply_url: Some("https://jobs.ashbyhq.com/acme/job-1/apply".into()),
+                        description: Some("## Oldest\n\nWrite async Rust services.".into()),
+                    },
+                    NewJob {
+                        provider: "ashby".into(),
+                        company_slug: "acme".into(),
+                        company_name: Some("Acme".into()),
+                        external_id: "job-2".into(),
+                        title: "Frontend Engineer".into(),
+                        location: Some("London, UK".into()),
+                        is_remote: Some(true),
+                        workplace_type: Some("Remote".into()),
+                        department: Some("Product".into()),
+                        published_at: Some(now - TimeDelta::hours(4)),
+                        updated_at: None,
+                        url: "https://jobs.ashbyhq.com/acme/job-2".into(),
+                        apply_url: Some("https://jobs.ashbyhq.com/acme/job-2/apply".into()),
+                        description: Some("## Middle\n\nTypeScript and React interfaces.".into()),
+                    },
+                    NewJob {
+                        provider: "lever".into(),
+                        company_slug: "beta".into(),
+                        company_name: Some("Beta Corp".into()),
+                        external_id: "job-3".into(),
+                        title: "Staff Systems Engineer".into(),
+                        location: Some("Berlin, Germany".into()),
+                        is_remote: Some(true),
+                        workplace_type: Some("Hybrid".into()),
+                        department: Some("Core".into()),
+                        published_at: Some(now - TimeDelta::hours(2)),
+                        updated_at: None,
+                        url: "https://jobs.lever.co/beta/job-3".into(),
+                        apply_url: Some("https://jobs.lever.co/beta/job-3/apply".into()),
+                        description: Some(
+                            "## Newest\n\nBuild **fast** Rust distributed systems.".into(),
+                        ),
+                    },
+                ];
+                Job::upsert_many(&mut conn, &entries).await?;
+                JobCatalogStats::refresh(&mut conn).await?;
+                drop(conn);
+
+                let auth = JwtAuth::new("0123456789abcdef0123456789abcdef", "session")?;
+                let cookie = format!(
+                    "session={}",
+                    auth.session_cookie("user-42", now_secs()?)?.value()
+                );
+                let app = router_with_storage(auth, storage)?;
+
+                let (status, _) = request_api(&app, Method::GET, "/jobs", None, None).await?;
+                assert_eq!(status, StatusCode::UNAUTHORIZED);
+                let (status, _) = request_api(&app, Method::GET, "/jobs/stats", None, None).await?;
+                assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+                for bad_path in [
+                    "/jobs?limit=0",
+                    "/jobs?limit=101",
+                    "/jobs?cursor=not-a-valid-cursor",
+                    "/jobs?published_within_hours=0",
+                    "/jobs?published_after=not-a-date",
+                    "/jobs?published_within_hours=24&published_after=2026-01-01",
+                    "/jobs/stats?company_limit=0",
+                ] {
+                    let (status, _) =
+                        request_api(&app, Method::GET, bad_path, Some(&cookie), None).await?;
+                    assert_eq!(status, StatusCode::BAD_REQUEST, "path={bad_path}");
+                }
+
+                // Latest-first pagination
+                let (status, page1) =
+                    request_api(&app, Method::GET, "/jobs?limit=2", Some(&cookie), None).await?;
+                assert_eq!(status, StatusCode::OK);
+                let items1 = page1["items"].as_array().ok_or("items not array")?;
+                assert_eq!(items1.len(), 2);
+                assert_eq!(items1[0]["title"], "Staff Systems Engineer");
+                assert_eq!(items1[1]["title"], "Frontend Engineer");
+                let next_cursor = page1["next_cursor"]
+                    .as_str()
+                    .ok_or("expected next_cursor on page 1")?;
+
+                let (status, page2) = request_api(
+                    &app,
+                    Method::GET,
+                    &format!("/jobs?limit=2&cursor={next_cursor}"),
+                    Some(&cookie),
+                    None,
+                )
+                .await?;
+                assert_eq!(status, StatusCode::OK);
+                let items2 = page2["items"].as_array().ok_or("items2 not array")?;
+                assert_eq!(items2.len(), 1);
+                assert_eq!(items2[0]["title"], "Oldest Rust Role");
+                assert!(page2["next_cursor"].is_null());
+
+                // Full-text search across title and description (latest-first)
+                let (status, rust_jobs) =
+                    request_api(&app, Method::GET, "/jobs?q=rust", Some(&cookie), None).await?;
+                assert_eq!(status, StatusCode::OK);
+                let rust_items = rust_jobs["items"]
+                    .as_array()
+                    .ok_or("rust items not array")?;
+                assert_eq!(rust_items.len(), 2);
+                assert_eq!(rust_items[0]["title"], "Staff Systems Engineer");
+                assert_eq!(rust_items[1]["title"], "Oldest Rust Role");
+
+                // Combined FTS + location + relative freshness
+                let (status, recent_berlin) = request_api(
+                    &app,
+                    Method::GET,
+                    "/jobs?q=rust&location=berlin&published_within_hours=24",
+                    Some(&cookie),
+                    None,
+                )
+                .await?;
+                assert_eq!(status, StatusCode::OK);
+                let recent_items = recent_berlin["items"]
+                    .as_array()
+                    .ok_or("recent items not array")?;
+                assert_eq!(recent_items.len(), 1);
+                assert_eq!(recent_items[0]["title"], "Staff Systems Engineer");
+
+                // Absolute published_after date + company + remote
+                let cutoff_date = (now - TimeDelta::days(2)).format("%Y-%m-%d");
+                let (status, filtered) = request_api(
+                    &app,
+                    Method::GET,
+                    &format!("/jobs?company=acme&remote=true&published_after={cutoff_date}"),
+                    Some(&cookie),
+                    None,
+                )
+                .await?;
+                assert_eq!(status, StatusCode::OK);
+                let filtered_items = filtered["items"]
+                    .as_array()
+                    .ok_or("filtered items not array")?;
+                assert_eq!(filtered_items.len(), 1);
+                assert_eq!(filtered_items[0]["title"], "Frontend Engineer");
+
+                // Catalog stats & companies from DB
+                let (status, stats) =
+                    request_api(&app, Method::GET, "/jobs/stats", Some(&cookie), None).await?;
+                assert_eq!(status, StatusCode::OK);
+                assert_eq!(stats["total_jobs"], 3);
+                assert_eq!(stats["remote_jobs"], 2);
+                let companies = stats["companies"].as_array().ok_or("companies not array")?;
+                assert_eq!(companies.len(), 2);
+                assert_eq!(companies[0]["slug"], "acme");
+                assert_eq!(companies[0]["job_count"], 2);
+                assert_eq!(companies[1]["slug"], "beta");
+                assert_eq!(companies[1]["job_count"], 1);
+
+                Ok(())
+            })
+            .await
+    }
+
+    #[tokio::test]
+    async fn saved_searches_crud_is_user_scoped_and_validated() -> TestResult {
+        TestDatabase::from_env()?
+            .run(|storage| async move {
+                let mut conn = storage.connection().await?;
+                let alice_id = seed_user(&mut conn, "Alice", "alice@example.com").await?;
+                let bob_id = seed_user(&mut conn, "Bob", "bob@example.com").await?;
+                drop(conn);
+
+                let auth = JwtAuth::new("0123456789abcdef0123456789abcdef", "session")?;
+                let alice_cookie = format!(
+                    "session={}",
+                    auth.session_cookie(&alice_id.to_string(), now_secs()?)?
+                        .value()
+                );
+                let bob_cookie = format!(
+                    "session={}",
+                    auth.session_cookie(&bob_id.to_string(), now_secs()?)?
+                        .value()
+                );
+                let app = router_with_storage(auth, storage)?;
+
+                // Auth required
+                let (status, _) = request_api(&app, Method::GET, "/searches", None, None).await?;
+                assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+                // Validation errors
+                let (status, _) = request_api(
+                    &app,
+                    Method::POST,
+                    "/searches",
+                    Some(&alice_cookie),
+                    Some(json!({ "name": "   " })),
+                )
+                .await?;
+                assert_eq!(status, StatusCode::BAD_REQUEST);
+
+                let (status, _) = request_api(
+                    &app,
+                    Method::POST,
+                    "/searches",
+                    Some(&alice_cookie),
+                    Some(json!({
+                        "name": "Conflicting dates",
+                        "published_within_hours": 24,
+                        "published_after": "2026-01-01"
+                    })),
+                )
+                .await?;
+                assert_eq!(status, StatusCode::BAD_REQUEST);
+
+                // Create with relative freshness
+                let (status, created) = request_api(
+                    &app,
+                    Method::POST,
+                    "/searches",
+                    Some(&alice_cookie),
+                    Some(json!({
+                        "name": "Rust EU",
+                        "keywords": "rust systems",
+                        "location": "Berlin",
+                        "published_within_hours": 168
+                    })),
+                )
+                .await?;
+                assert_eq!(status, StatusCode::CREATED);
+                let search_id = created["id"].as_str().ok_or("missing created search id")?;
+                assert_eq!(created["name"], "Rust EU");
+                assert_eq!(created["keywords"], "rust systems");
+                assert_eq!(created["location"], "Berlin");
+                assert_eq!(created["published_within_hours"], 168);
+                assert!(created["published_after"].is_null());
+
+                // List returns Alice's search, not Bob's
+                let (status, alice_list) =
+                    request_api(&app, Method::GET, "/searches", Some(&alice_cookie), None).await?;
+                assert_eq!(status, StatusCode::OK);
+                assert_eq!(alice_list["items"].as_array().map(Vec::len), Some(1));
+
+                let (status, bob_list) =
+                    request_api(&app, Method::GET, "/searches", Some(&bob_cookie), None).await?;
+                assert_eq!(status, StatusCode::OK);
+                assert_eq!(bob_list["items"].as_array().map(Vec::len), Some(0));
+
+                // Bob cannot update or delete Alice's search
+                let (status, _) = request_api(
+                    &app,
+                    Method::PATCH,
+                    &format!("/searches/{search_id}"),
+                    Some(&bob_cookie),
+                    Some(json!({ "name": "Hijack" })),
+                )
+                .await?;
+                assert_eq!(status, StatusCode::NOT_FOUND);
+
+                let (status, _) = request_api(
+                    &app,
+                    Method::DELETE,
+                    &format!("/searches/{search_id}"),
+                    Some(&bob_cookie),
+                    None,
+                )
+                .await?;
+                assert_eq!(status, StatusCode::NOT_FOUND);
+
+                // Alice updates to custom start date (clears published_within_hours)
+                let (status, updated) = request_api(
+                    &app,
+                    Method::PATCH,
+                    &format!("/searches/{search_id}"),
+                    Some(&alice_cookie),
+                    Some(json!({
+                        "name": "Rust Remote 2026",
+                        "keywords": "rust",
+                        "location": "Remote",
+                        "published_after": "2026-11-01"
+                    })),
+                )
+                .await?;
+                assert_eq!(status, StatusCode::OK);
+                assert_eq!(updated["name"], "Rust Remote 2026");
+                assert!(updated["published_within_hours"].is_null());
+                assert_eq!(updated["published_after"], "2026-11-01T00:00:00.000Z");
+
+                // Alice deletes the search
+                let (status, _) = request_api(
+                    &app,
+                    Method::DELETE,
+                    &format!("/searches/{search_id}"),
+                    Some(&alice_cookie),
+                    None,
+                )
+                .await?;
+                assert_eq!(status, StatusCode::NO_CONTENT);
+
+                let (status, empty_list) =
+                    request_api(&app, Method::GET, "/searches", Some(&alice_cookie), None).await?;
+                assert_eq!(status, StatusCode::OK);
+                assert_eq!(empty_list["items"].as_array().map(Vec::len), Some(0));
+
+                Ok(())
+            })
+            .await
+    }
+
+    #[tokio::test]
+    async fn logout_clears_session_cookie() -> TestResult {
         let auth =
             JwtAuth::new("0123456789abcdef0123456789abcdef", "session")?.with_secure_cookies(true);
         let request = Request::builder()
@@ -179,141 +524,6 @@ mod tests {
         assert!(set_cookie.contains("Max-Age=0"), "{set_cookie}");
         assert!(set_cookie.contains("HttpOnly"), "{set_cookie}");
         assert!(set_cookie.contains("Secure"), "{set_cookie}");
-        Ok(())
-    }
-
-    #[test]
-    fn config_from_variables_validates_required_and_optional_settings() -> Result<(), Box<dyn Error>>
-    {
-        let secret = "0123456789abcdef0123456789abcdef";
-
-        let empty: HashMap<&str, &str> = HashMap::new();
-        let outcome = ServerConfig::from_variables(|k| empty.get(k).map(|v| (*v).to_string()));
-        assert!(
-            matches!(outcome, Err(ConfigError::NotSet(ref name)) if name == "JWT_SECRET"),
-            "{outcome:?}"
-        );
-
-        let missing_linkedin = HashMap::from([("JWT_SECRET", secret)]);
-        let outcome =
-            ServerConfig::from_variables(|k| missing_linkedin.get(k).map(|v| (*v).to_string()));
-        assert!(
-            matches!(outcome, Err(ConfigError::NotSet(ref name)) if name == "LINKED_IN_APP_CLIENT_ID"),
-            "{outcome:?}"
-        );
-
-        let missing_google = HashMap::from([
-            ("JWT_SECRET", secret),
-            ("LINKED_IN_APP_CLIENT_ID", "cid"),
-            ("LINKED_IN_APP_SECRET", "csec"),
-        ]);
-        let outcome =
-            ServerConfig::from_variables(|k| missing_google.get(k).map(|v| (*v).to_string()));
-        assert!(
-            matches!(outcome, Err(ConfigError::NotSet(ref name)) if name == "GOOGLE_CLIENT_ID"),
-            "{outcome:?}"
-        );
-
-        let missing_google_secret = HashMap::from([
-            ("JWT_SECRET", secret),
-            ("LINKED_IN_APP_CLIENT_ID", "cid"),
-            ("LINKED_IN_APP_SECRET", "csec"),
-            ("GOOGLE_CLIENT_ID", "gcid"),
-        ]);
-        let outcome = ServerConfig::from_variables(|k| {
-            missing_google_secret.get(k).map(|v| (*v).to_string())
-        });
-        assert!(
-            matches!(outcome, Err(ConfigError::NotSet(ref name)) if name == "GOOGLE_CLIENT_SECRET"),
-            "{outcome:?}"
-        );
-
-        let short = HashMap::from([
-            ("JWT_SECRET", "too-short"),
-            ("LINKED_IN_APP_CLIENT_ID", "cid"),
-            ("LINKED_IN_APP_SECRET", "csec"),
-            ("GOOGLE_CLIENT_ID", "gcid"),
-            ("GOOGLE_CLIENT_SECRET", "gcsec"),
-        ]);
-        let outcome = ServerConfig::from_variables(|k| short.get(k).map(|v| (*v).to_string()));
-        assert!(
-            matches!(outcome, Err(ConfigError::SecretTooShort { min_bytes: 32 })),
-            "{outcome:?}"
-        );
-
-        let bad_ttl = HashMap::from([
-            ("JWT_SECRET", secret),
-            ("JWT_TTL_SECS", "0"),
-            ("LINKED_IN_APP_CLIENT_ID", "cid"),
-            ("LINKED_IN_APP_SECRET", "csec"),
-            ("GOOGLE_CLIENT_ID", "gcid"),
-            ("GOOGLE_CLIENT_SECRET", "gcsec"),
-        ]);
-        let outcome = ServerConfig::from_variables(|k| bad_ttl.get(k).map(|v| (*v).to_string()));
-        assert!(
-            matches!(outcome, Err(ConfigError::InvalidJwtTtl)),
-            "{outcome:?}"
-        );
-
-        let bad_origin = HashMap::from([
-            ("JWT_SECRET", secret),
-            ("PUBLIC_ORIGIN", "https://example.com/with-path"),
-            ("LINKED_IN_APP_CLIENT_ID", "cid"),
-            ("LINKED_IN_APP_SECRET", "csec"),
-            ("GOOGLE_CLIENT_ID", "gcid"),
-            ("GOOGLE_CLIENT_SECRET", "gcsec"),
-        ]);
-        let outcome = ServerConfig::from_variables(|k| bad_origin.get(k).map(|v| (*v).to_string()));
-        assert!(
-            matches!(outcome, Err(ConfigError::InvalidPublicOrigin(_))),
-            "{outcome:?}"
-        );
-
-        let valid = HashMap::from([
-            ("JWT_SECRET", secret),
-            ("DASHBOARD_BIND", "0.0.0.0:8080"),
-            ("JWT_COOKIE_NAME", "auth_token"),
-            ("JWT_TTL_SECS", "3600"),
-            ("PUBLIC_ORIGIN", "https://app.zerodayjobs.dev"),
-            ("LINKED_IN_APP_CLIENT_ID", "cid"),
-            ("LINKED_IN_APP_SECRET", "csec"),
-            ("GOOGLE_CLIENT_ID", "gcid"),
-            ("GOOGLE_CLIENT_SECRET", "gcsec"),
-        ]);
-        let config = ServerConfig::from_variables(|k| valid.get(k).map(|v| (*v).to_string()))?;
-        assert_eq!(config.bind().to_string(), "0.0.0.0:8080");
-        assert_eq!(
-            config.public_origin().as_str(),
-            "https://app.zerodayjobs.dev/"
-        );
-        let auth = config.auth()?;
-        let cookie = auth.session_cookie("user-1", 1000)?;
-        assert_eq!(cookie.secure(), Some(true));
-
-        let linkedin = OidcClient::new(config.linkedin()?)?;
-        let linkedin_url = linkedin.authorization_url("state-ln");
-        assert_eq!(
-            linkedin.redirect_uri(),
-            "https://app.zerodayjobs.dev/auth/linkedin/callback"
-        );
-        assert!(
-            !linkedin_url.query_pairs().any(|(k, _)| k == "prompt"),
-            "{linkedin_url}"
-        );
-
-        let google = OidcClient::new(config.google()?)?;
-        let google_url = google.authorization_url("state-g");
-        assert_eq!(
-            google.redirect_uri(),
-            "https://app.zerodayjobs.dev/auth/google/callback"
-        );
-        assert!(
-            google_url
-                .query_pairs()
-                .any(|(k, v)| k == "prompt" && v == "select_account"),
-            "{google_url}"
-        );
-
         Ok(())
     }
 }

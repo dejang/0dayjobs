@@ -1,12 +1,22 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
-use diesel::{pg::Pg, prelude::*, upsert::excluded};
+use diesel::{
+    dsl::sql,
+    pg::Pg,
+    prelude::*,
+    sql_types::{Bool, Nullable, Text, Timestamptz},
+    upsert::excluded,
+};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use tracing::{Span, field::display, instrument};
 use uuid::Uuid;
 
 use crate::{error::Result, schema::jobs};
+
+diesel::define_sql_function! {
+    fn coalesce(x: Nullable<Timestamptz>, y: Timestamptz) -> Timestamptz;
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Queryable, Selectable)]
 #[diesel(table_name = jobs, check_for_backend(Pg))]
@@ -48,7 +58,36 @@ pub struct NewJob {
     pub description: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct JobCursor {
+    pub sort_at: DateTime<Utc>,
+    pub id: Uuid,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct JobFilter {
+    pub query: Option<String>,
+    pub location: Option<String>,
+    pub company_slug: Option<String>,
+    pub provider: Option<String>,
+    pub remote_only: bool,
+    pub published_after: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JobPage {
+    pub items: Vec<Job>,
+    pub next_cursor: Option<JobCursor>,
+}
+
 impl Job {
+    pub fn cursor(&self) -> JobCursor {
+        JobCursor {
+            sort_at: self.published_at.unwrap_or(self.created_at),
+            id: self.id,
+        }
+    }
+
     #[instrument(name = "job.upsert_many", skip_all, fields(input = entries.len(), written))]
     pub async fn upsert_many(
         connection: &mut AsyncPgConnection,
@@ -102,11 +141,134 @@ impl Job {
     pub async fn list(connection: &mut AsyncPgConnection) -> Result<Vec<Self>> {
         Ok(jobs::table
             .order((
-                jobs::published_at.desc().nulls_last(),
-                jobs::created_at.desc(),
+                coalesce(jobs::published_at, jobs::created_at).desc(),
+                jobs::id.desc(),
             ))
             .select(Self::as_select())
             .load(connection)
             .await?)
+    }
+}
+
+impl JobPage {
+    #[instrument(
+        name = "job_page.load",
+        skip_all,
+        fields(
+            limit,
+            has_cursor = after.is_some(),
+            has_query = filter.query.is_some(),
+            has_location = filter.location.is_some(),
+            remote_only = filter.remote_only
+        )
+    )]
+    pub async fn load(
+        connection: &mut AsyncPgConnection,
+        limit: i64,
+        after: Option<JobCursor>,
+        filter: &JobFilter,
+    ) -> Result<Self> {
+        if limit <= 0 {
+            return Ok(Self {
+                items: Vec::new(),
+                next_cursor: None,
+            });
+        }
+
+        let mut query = jobs::table.into_boxed::<Pg>();
+
+        if let Some(search) = filter
+            .query
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            query = query.filter(
+                sql::<Bool>("search_vector @@ websearch_to_tsquery('english', ")
+                    .bind::<Text, _>(search)
+                    .sql(")"),
+            );
+        }
+
+        if let Some(location) = filter
+            .location
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            let escaped = location
+                .replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_");
+            let pattern = format!("%{escaped}%");
+            query = query.filter(
+                jobs::location
+                    .ilike(pattern.clone())
+                    .or(jobs::workplace_type.ilike(pattern)),
+            );
+        }
+
+        if let Some(company_slug) = filter
+            .company_slug
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            query = query.filter(jobs::company_slug.eq(company_slug));
+        }
+
+        if let Some(provider) = filter
+            .provider
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            query = query.filter(jobs::provider.eq(provider));
+        }
+
+        if filter.remote_only {
+            query = query.filter(
+                jobs::is_remote
+                    .eq(true)
+                    .or(jobs::workplace_type.ilike("%remote%")),
+            );
+        }
+
+        if let Some(published_after) = filter.published_after {
+            let sort_at = coalesce(jobs::published_at, jobs::created_at);
+            query = query.filter(sort_at.ge(published_after));
+        }
+
+        if let Some(cursor) = after {
+            let sort_at = coalesce(jobs::published_at, jobs::created_at);
+            query = query.filter(
+                sort_at
+                    .lt(cursor.sort_at)
+                    .or(sort_at.eq(cursor.sort_at).and(jobs::id.lt(cursor.id))),
+            );
+        }
+
+        let page_size = usize::try_from(limit).unwrap_or(usize::MAX);
+        let mut items: Vec<Job> = query
+            .order((
+                coalesce(jobs::published_at, jobs::created_at).desc(),
+                jobs::id.desc(),
+            ))
+            .limit(limit.saturating_add(1))
+            .select(Job::as_select())
+            .load(connection)
+            .await?;
+
+        let has_more = items.len() > page_size;
+        if has_more {
+            items.truncate(page_size);
+        }
+        let next_cursor = if has_more {
+            items.last().map(Job::cursor)
+        } else {
+            None
+        };
+
+        Ok(Self { items, next_cursor })
     }
 }

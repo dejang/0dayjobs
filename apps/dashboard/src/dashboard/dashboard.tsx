@@ -1,12 +1,23 @@
 import './dashboard.css';
-import { useState } from 'react';
+import {
+  Component,
+  Suspense,
+  use,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { Avatar } from 'pane-ui/atoms/avatar';
-import { Badge, type BadgeProps } from 'pane-ui/atoms/badge';
+import { Badge } from 'pane-ui/atoms/badge';
 import { Button } from 'pane-ui/atoms/button';
-import { Tooltip } from 'pane-ui/atoms/tooltip';
+import { Icon } from 'pane-ui/atoms/icon';
+import { Spinner } from 'pane-ui/atoms/spinner';
 import { ListItem } from 'pane-ui/molecules/list-item';
 import { SearchField } from 'pane-ui/molecules/search-field';
-import { Tabs } from 'pane-ui/molecules/tabs';
 import { ContextMenu, MenuButton, type MenuEntry } from 'pane-ui/organisms/menu';
 import { Sidebar, type SidebarSection } from 'pane-ui/organisms/sidebar';
 import { toast } from 'pane-ui/organisms/toast';
@@ -14,274 +25,943 @@ import { Toolbar } from 'pane-ui/organisms/toolbar';
 import { SplitView } from 'pane-ui/templates/split-view';
 import logo from '@/shared/assets/logo-short.svg?raw';
 import { Logo } from '@/shared/logo.js';
+import { JobDescription } from './job-description.js';
+import {
+  fetchJobs,
+  fetchJobStats,
+  formatCompanyLabel,
+  formatPostedAge,
+  jobCompanyLabel,
+  jobSubtitle,
+  jobWorkplaceLabel,
+  mergeJobPages,
+  providerLabel,
+  safeExternalUrl,
+  type Job,
+  type JobCatalogStats,
+  type JobQuery,
+  type JobsPage,
+} from './jobs.js';
+import { SavedSearchDialog } from './saved-search-dialog.js';
+import {
+  deleteSavedSearch,
+  fetchSavedSearches,
+  formatPublishedFilter,
+  saveSavedSearch,
+  savedSearchToJobQuery,
+  type SavedSearch,
+  type SavedSearchInput,
+} from './saved-searches.js';
 
-interface MockJob {
-  id: string;
-  title: string;
-  company: string;
-  location: string;
-  type: string;
-  department: string;
-  posted: string;
-  salary: string;
-  tone: NonNullable<BadgeProps['tone']>;
-  badge: string;
-  summary: string;
-  stack: readonly string[];
+export interface DashboardProps {
+  loadJobs?: (query: JobQuery, cursor: string | null, signal?: AbortSignal) => Promise<JobsPage>;
+  loadStats?: (signal?: AbortSignal) => Promise<JobCatalogStats>;
+  loadSavedSearches?: (signal?: AbortSignal) => Promise<SavedSearch[]>;
+  saveSearch?: (input: SavedSearchInput, editingId: string | null) => Promise<SavedSearch>;
+  removeSearch?: (id: string) => Promise<void>;
+  openUrl?: (url: string) => void;
 }
 
-const FIRST_JOB: MockJob = {
-  id: 'rust-platform',
-  title: 'Senior Rust Engineer',
-  company: 'Northwind Labs',
-  location: 'Berlin · Hybrid',
-  type: 'Hybrid',
-  department: 'Platform',
-  posted: '2h',
-  salary: '€85k – €110k',
-  tone: 'accent',
-  badge: 'New',
-  summary:
-    'Own the ingestion pipeline that pulls postings from Greenhouse, Lever and Ashby into one normalised feed. You will write the async Rust, keep it boring, and keep the p99 honest.',
-  stack: ['Rust', 'Tokio', 'Postgres', 'ClickHouse'],
+interface DashboardBootstrap {
+  page: JobsPage;
+  stats: JobCatalogStats | null;
+  savedSearches: SavedSearch[];
+}
+
+const SEARCH_DEBOUNCE_MS = 250;
+
+const defaultLoadJobs = (query: JobQuery, cursor: string | null, signal?: AbortSignal) =>
+  fetchJobs({ ...query, cursor, signal });
+const defaultLoadStats = (signal?: AbortSignal) => fetchJobStats({ signal });
+const defaultLoadSavedSearches = (signal?: AbortSignal) => fetchSavedSearches({ signal });
+const defaultSaveSearch = (input: SavedSearchInput, editingId: string | null) =>
+  saveSavedSearch(input, editingId);
+const defaultRemoveSearch = (id: string) => deleteSavedSearch(id);
+const defaultOpenUrl = (url: string) => {
+  window.open(url, '_blank', 'noopener,noreferrer');
 };
+const getNull = () => null;
 
-const JOBS: readonly MockJob[] = [
-  FIRST_JOB,
-  {
-    id: 'design-systems',
-    title: 'Design Engineer',
-    company: 'Linear',
-    location: 'Remote · EU',
-    type: 'Remote',
-    department: 'Design',
-    posted: '6h',
-    salary: '€70k – €95k',
-    tone: 'success',
-    badge: 'Saved',
-    summary: 'Design and ship the components, then write the code that makes them real. Tokens, motion, density.',
-    stack: ['TypeScript', 'CSS', 'Figma'],
-  },
-  {
-    id: 'inference',
-    title: 'Inference Engineer',
-    company: 'Mistral',
-    location: 'Paris · On-site',
-    type: 'On-site',
-    department: 'Serving',
-    posted: '1d',
-    salary: '€90k – €130k',
-    tone: 'neutral',
-    badge: '',
-    summary: 'Squeeze more tokens per second out of the serving stack without breaking the latency budget.',
-    stack: ['CUDA', 'Rust', 'Python'],
-  },
-  {
-    id: 'product',
-    title: 'Product Engineer',
-    company: 'Vercel',
-    location: 'Remote · Global',
-    type: 'Remote',
-    department: 'Web Platform',
-    posted: '2d',
-    salary: '$120k – $160k',
-    tone: 'warning',
-    badge: 'Closing',
-    summary: 'The dashboard, the CLI and the edge between them. Small surface, high traffic, weekly releases.',
-    stack: ['TypeScript', 'React', 'Edge'],
-  },
-];
+function readInitialSearch(): string {
+  if (typeof window === 'undefined') return '';
+  return new URLSearchParams(window.location.search).get('q')?.trim() ?? '';
+}
 
-const SIDEBAR_SECTIONS: SidebarSection[] = [
-  {
-    items: [
-      { id: 'new', label: 'New today', icon: 'inbox', count: 24 },
-      { id: 'saved', label: 'Saved', icon: 'bookmark', count: 8 },
-      { id: 'applied', label: 'Applied', icon: 'briefcase', count: 5 },
-      { id: 'archived', label: 'Archived', icon: 'trash' },
-    ],
-  },
-  {
-    title: 'Companies',
-    items: [
-      { id: 'northwind', label: 'Northwind Labs', icon: 'building', count: 3 },
-      { id: 'linear', label: 'Linear', icon: 'building', count: 1 },
-    ],
-  },
-  {
-    title: 'Filters',
-    items: [
-      { id: 'remote', label: 'Remote only', icon: 'globe' },
-      { id: 'rust', label: 'Rust', icon: 'star' },
-    ],
-  },
-];
+function isRemoteJob(job: Job): boolean {
+  if (job.isRemote === true) return true;
+  return job.workplaceType?.toLowerCase().includes('remote') ?? false;
+}
 
-const ROW_MENU: MenuEntry[] = [
-  { label: 'Open posting', icon: 'external', onSelect: () => toast({ title: 'Opening posting…' }) },
-  { label: 'Save', icon: 'bookmark', shortcut: ['⌘', 'S'], onSelect: () => toast({ title: 'Saved', tone: 'success' }) },
-  { type: 'separator' },
-  { label: 'Hide company', icon: 'building', onSelect: () => toast({ title: 'Company hidden' }) },
-  { label: 'Archive', icon: 'trash', destructive: true, onSelect: () => toast({ title: 'Archived', tone: 'warning' }) },
-];
+function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === 'AbortError';
+}
 
-const DETAIL_MENU: MenuEntry[] = [
-  { label: 'Copy link', icon: 'external', onSelect: () => toast({ title: 'Link copied' }) },
-  { label: 'Hide company', icon: 'building' },
-  { type: 'separator' },
-  { label: 'Archive', icon: 'trash', destructive: true },
-];
+function buildJobQuery(view: string, searchText: string, savedSearches: readonly SavedSearch[]): JobQuery {
+  const trimmed = searchText.trim();
+  if (view === 'remote') {
+    return { remote: true, q: trimmed || undefined };
+  }
+  if (view.startsWith('company:')) {
+    return { company: view.slice('company:'.length), q: trimmed || undefined };
+  }
+  if (view.startsWith('search:')) {
+    const id = view.slice('search:'.length);
+    const saved = savedSearches.find((item) => item.id === id);
+    if (saved) return savedSearchToJobQuery(saved, trimmed);
+  }
+  return { q: trimmed || undefined };
+}
 
-export function Dashboard() {
-  const [selected, setSelected] = useState(FIRST_JOB.id);
-  const job = JOBS.find((item) => item.id === selected) ?? FIRST_JOB;
+async function copyJobLink(url: string | null) {
+  if (!url) return;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast({ title: 'Link copied', tone: 'success' });
+  } catch {
+    toast({ title: 'Could not copy link', tone: 'warning' });
+  }
+}
+
+export function Dashboard({
+  loadJobs,
+  loadStats,
+  loadSavedSearches,
+  saveSearch,
+  removeSearch,
+  openUrl,
+}: DashboardProps = {}) {
+  const [fetchPage] = useState(() => loadJobs ?? defaultLoadJobs);
+  const [fetchStats] = useState(() => loadStats ?? defaultLoadStats);
+  const [fetchSearches] = useState(() => loadSavedSearches ?? defaultLoadSavedSearches);
+  const [persistSearch] = useState(() => saveSearch ?? defaultSaveSearch);
+  const [destroySearch] = useState(() => removeSearch ?? defaultRemoveSearch);
+  const [navigateExternal] = useState(() => openUrl ?? defaultOpenUrl);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [initialSearch] = useState(readInitialSearch);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const loadBootstrap = useCallback(async (): Promise<DashboardBootstrap> => {
+    const initialQuery: JobQuery = initialSearch ? { q: initialSearch } : {};
+    const [page, stats, savedSearches] = await Promise.all([
+      fetchPage(initialQuery, null),
+      fetchStats().catch(() => null),
+      fetchSearches().catch(() => []),
+    ]);
+    return { page, stats, savedSearches };
+  }, [fetchPage, fetchStats, fetchSearches, initialSearch]);
+
+  const [bootstrap, setBootstrap] = useState(() => ({
+    version: 0,
+    promise: loadBootstrap(),
+  }));
+
+  const subscribeShortcut = useCallback(() => {
+    function onKeyDown(event: KeyboardEvent | globalThis.KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setSidebarOpen(true);
+        searchInputRef.current?.focus();
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+  useSyncExternalStore(subscribeShortcut, getNull, getNull);
+
+  const retryBootstrap = useCallback(() => {
+    const promise = loadBootstrap();
+    setBootstrap((previous) => ({
+      version: previous.version + 1,
+      promise,
+    }));
+  }, [loadBootstrap]);
+
+  const staticSidebarHeader = (
+    <div className="dashboard__sidebar-header">
+      <Logo artwork={logo} title="0dayjobs" className="dashboard__logo" />
+      <SearchField
+        value={initialSearch}
+        disabled
+        placeholder="Search jobs"
+        shortcut={['⌘', 'K']}
+        aria-label="Search jobs"
+      />
+    </div>
+  );
 
   return (
-    <SplitView
-      className="dashboard"
-      sidebar={
-        <Sidebar
-          aria-label="Saved searches"
-          header={
-            <div className="dashboard__sidebar-header">
-              <Logo artwork={logo} title="0dayjobs" className="dashboard__logo" />
-              <SearchField placeholder="Search jobs" shortcut={['⌘', 'K']} aria-label="Search jobs" />
-            </div>
+    <JobsErrorBoundary
+      key={bootstrap.version}
+      onRetry={retryBootstrap}
+      renderError={(message, onRetry) => (
+        <SplitView
+          className="dashboard"
+          sidebar={
+            sidebarOpen ? (
+              <Sidebar
+                aria-label="Views"
+                header={staticSidebarHeader}
+                sections={[{ items: [{ id: 'latest', label: 'Latest jobs', icon: 'inbox' }] }]}
+                selectedId="latest"
+              />
+            ) : undefined
           }
-          sections={SIDEBAR_SECTIONS}
-          defaultSelectedId="new"
-          onSelect={(id) => toast({ title: 'Search: ' + id, message: 'The sidebar selection changed.' })}
-          footer={
-            <Button variant="plain" icon="plus" onClick={() => toast({ title: 'New search' })}>
-              New search
-            </Button>
+          list={
+            <>
+              <Toolbar title="Latest jobs" />
+              <div className="dashboard__state" role="alert">
+                <Icon name="warning" size="lg" className="dashboard__state-icon" />
+                <p className="headline dashboard__state-title">Couldn’t load jobs</p>
+                <p className="callout dashboard__state-copy">{message}</p>
+                <Button variant="primary" onClick={onRetry}>
+                  Try again
+                </Button>
+              </div>
+            </>
+          }
+          detail={
+            <>
+              <Toolbar
+                title="Preview"
+                leading={
+                  <Button variant="plain" icon="sidebar" iconOnly onClick={() => setSidebarOpen((open) => !open)}>
+                    Toggle sidebar
+                  </Button>
+                }
+              />
+              <main className="dashboard__detail dashboard__detail--empty">
+                <p className="callout dashboard__copy">Select a job once the feed loads.</p>
+              </main>
+            </>
           }
         />
-      }
-      list={
-        <>
-          <Toolbar
-            title="New today"
-            subtitle="24 jobs"
-            trailing={
+      )}
+    >
+      <Suspense
+        fallback={
+          <SplitView
+            className="dashboard"
+            sidebar={
+              sidebarOpen ? (
+                <Sidebar
+                  aria-label="Views"
+                  header={staticSidebarHeader}
+                  sections={[{ items: [{ id: 'latest', label: 'Latest jobs', icon: 'inbox' }] }]}
+                  selectedId="latest"
+                />
+              ) : undefined
+            }
+            list={
               <>
-                <Button variant="plain" icon="sliders" iconOnly onClick={() => toast({ title: 'Filters' })}>
-                  Filters
-                </Button>
-                <MenuButton variant="plain" iconOnly icon="ellipsis" aria-label="More actions" align="end" items={ROW_MENU} />
+                <Toolbar title="Latest jobs" subtitle="Loading…" />
+                <div className="dashboard__state">
+                  <Spinner size="md" label="Loading jobs" />
+                  <p className="callout dashboard__state-copy" aria-hidden="true">
+                    Loading latest jobs…
+                  </p>
+                </div>
               </>
             }
-          />
-          {JOBS.map((item) => (
-            <ContextMenu key={item.id} items={ROW_MENU}>
-              <ListItem
-                title={item.title}
-                subtitle={`${item.company} · ${item.location}`}
-                meta={item.posted}
-                selected={item.id === selected}
-                leading={<Avatar name={item.company} size="md" />}
-                trailing={item.badge ? <Badge tone={item.tone}>{item.badge}</Badge> : undefined}
-                onClick={() => setSelected(item.id)}
-              />
-            </ContextMenu>
-          ))}
-        </>
-      }
-      detail={
-        <>
-          <Toolbar
-            title={job.company}
-            leading={
-              <Button variant="plain" icon="sidebar" iconOnly onClick={() => {}}>
-                Toggle sidebar
-              </Button>
-            }
-            trailing={
+            detail={
               <>
-                <Tooltip content="Save this job" side="left">
-                  <Button variant="plain" iconOnly icon="bookmark" tooltip={false} onClick={() => toast({ title: 'Saved', tone: 'success' })}>
-                    Save this job
-                  </Button>
-                </Tooltip>
-                <Button
-                  variant="primary"
-                  icon="briefcase"
-                  onClick={() =>
-                    toast({
-                      title: 'Application sent',
-                      message: `${job.title} · ${job.company}`,
-                      tone: 'success',
-                      action: { label: 'Undo', onClick: () => toast({ title: 'Application withdrawn', tone: 'warning' }) },
-                    })
+                <Toolbar
+                  title="Preview"
+                  leading={
+                    <Button variant="plain" icon="sidebar" iconOnly onClick={() => setSidebarOpen((open) => !open)}>
+                      Toggle sidebar
+                    </Button>
                   }
-                >
-                  Apply
-                </Button>
-                <MenuButton variant="plain" iconOnly icon="ellipsis" aria-label="More" align="end" items={DETAIL_MENU} />
+                />
+                <main className="dashboard__detail dashboard__detail--empty">
+                  <p className="callout dashboard__copy">Loading job preview…</p>
+                </main>
               </>
             }
           />
-          <main className="dashboard__detail">
-            <div className="dashboard__row">
-              <Avatar name={job.company} size="lg" />
-              <div className="dashboard__heading">
-                <h1 className="title-3 dashboard__title">{job.title}</h1>
-                <div className="dashboard__subtitle">
-                  {job.company} · {job.location}
+        }
+      >
+        <DashboardContent
+          bootstrapPromise={bootstrap.promise}
+          initialSearch={initialSearch}
+          searchInputRef={searchInputRef}
+          fetchPage={fetchPage}
+          fetchStats={fetchStats}
+          fetchSearches={fetchSearches}
+          persistSearch={persistSearch}
+          destroySearch={destroySearch}
+          openUrl={navigateExternal}
+          sidebarOpen={sidebarOpen}
+          onToggleSidebar={() => setSidebarOpen((open) => !open)}
+        />
+      </Suspense>
+    </JobsErrorBoundary>
+  );
+}
+
+interface DashboardContentProps {
+  bootstrapPromise: Promise<DashboardBootstrap>;
+  initialSearch: string;
+  searchInputRef: React.RefObject<HTMLInputElement | null>;
+  fetchPage: (query: JobQuery, cursor: string | null, signal?: AbortSignal) => Promise<JobsPage>;
+  fetchStats: (signal?: AbortSignal) => Promise<JobCatalogStats>;
+  fetchSearches: (signal?: AbortSignal) => Promise<SavedSearch[]>;
+  persistSearch: (input: SavedSearchInput, editingId: string | null) => Promise<SavedSearch>;
+  destroySearch: (id: string) => Promise<void>;
+  openUrl: (url: string) => void;
+  sidebarOpen: boolean;
+  onToggleSidebar: () => void;
+}
+
+function DashboardContent({
+  bootstrapPromise,
+  initialSearch,
+  searchInputRef,
+  fetchPage,
+  fetchStats,
+  fetchSearches,
+  persistSearch,
+  destroySearch,
+  openUrl,
+  sidebarOpen,
+  onToggleSidebar,
+}: DashboardContentProps) {
+  const initial = use(bootstrapPromise);
+  const [jobs, setJobs] = useState<Job[]>(() => initial.page.items);
+  const [nextCursor, setNextCursor] = useState<string | null>(() => initial.page.nextCursor);
+  const [stats, setStats] = useState<JobCatalogStats | null>(() => initial.stats);
+  const [savedSearches, setSavedSearches] = useState<SavedSearch[]>(() => initial.savedSearches);
+  const [view, setView] = useState('latest');
+  const [searchInput, setSearchInput] = useState(initialSearch);
+  const [appliedSearch, setAppliedSearch] = useState(initialSearch);
+  const [queryLoading, setQueryLoading] = useState(false);
+  const [queryError, setQueryError] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [dialogState, setDialogState] = useState<{ open: boolean; editing: SavedSearch | null }>({
+    open: false,
+    editing: null,
+  });
+
+  const requestIdRef = useRef(0);
+  const activeAbortRef = useRef<AbortController | null>(null);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const cleanupRef = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    return () => {
+      if (debounceTimerRef.current !== null) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      activeAbortRef.current?.abort();
+    };
+  }, []);
+
+  const activeSavedSearch = useMemo(() => {
+    if (!view.startsWith('search:')) return null;
+    const id = view.slice('search:'.length);
+    return savedSearches.find((item) => item.id === id) ?? null;
+  }, [view, savedSearches]);
+
+  const activeQuery = useMemo(
+    () => buildJobQuery(view, appliedSearch, savedSearches),
+    [view, appliedSearch, savedSearches],
+  );
+
+  const runQuery = useCallback(
+    async (targetView: string, targetSearch: string, searches: readonly SavedSearch[] = savedSearches) => {
+      activeAbortRef.current?.abort();
+      const controller = new AbortController();
+      activeAbortRef.current = controller;
+      const requestId = requestIdRef.current + 1;
+      requestIdRef.current = requestId;
+
+      setAppliedSearch(targetSearch);
+      setQueryLoading(true);
+      setQueryError(null);
+      setLoadingMore(false);
+      setLoadMoreError(null);
+
+      try {
+        const query = buildJobQuery(targetView, targetSearch, searches);
+        const page = await fetchPage(query, null, controller.signal);
+        if (requestId !== requestIdRef.current) return;
+        setJobs(page.items);
+        setNextCursor(page.nextCursor);
+      } catch (error) {
+        if (isAbortError(error) || requestId !== requestIdRef.current) return;
+        setQueryError(error instanceof Error ? error.message : 'Could not load jobs.');
+      } finally {
+        if (requestId === requestIdRef.current) {
+          setQueryLoading(false);
+        }
+      }
+    },
+    [fetchPage, savedSearches],
+  );
+
+  const handleSearchChange = useCallback(
+    (nextValue: string) => {
+      setSearchInput(nextValue);
+      if (debounceTimerRef.current !== null) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      if (nextValue.trim() === '') {
+        void runQuery(view, '');
+        return;
+      }
+      debounceTimerRef.current = setTimeout(() => {
+        debounceTimerRef.current = null;
+        void runQuery(view, nextValue);
+      }, SEARCH_DEBOUNCE_MS);
+    },
+    [runQuery, view],
+  );
+
+  const handleSearchKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLInputElement>) => {
+      if (event.key !== 'Enter') return;
+      if (debounceTimerRef.current !== null) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      void runQuery(view, searchInput);
+    },
+    [runQuery, searchInput, view],
+  );
+
+  const handleSelectView = useCallback(
+    (nextView: string) => {
+      if (debounceTimerRef.current !== null) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      setView(nextView);
+      void runQuery(nextView, searchInput);
+    },
+    [runQuery, searchInput],
+  );
+
+  const handleClearFilters = useCallback(() => {
+    if (debounceTimerRef.current !== null) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    setSearchInput('');
+    setView('latest');
+    void runQuery('latest', '');
+  }, [runQuery]);
+
+  const handleRefresh = useCallback(async () => {
+    if (debounceTimerRef.current !== null) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    const queryTask = runQuery(view, searchInput);
+    const [statsResult, searchesResult] = await Promise.allSettled([fetchStats(), fetchSearches()]);
+    if (statsResult.status === 'fulfilled') setStats(statsResult.value);
+    if (searchesResult.status === 'fulfilled') setSavedSearches(searchesResult.value);
+    await queryTask;
+  }, [fetchSearches, fetchStats, runQuery, searchInput, view]);
+
+  const handleLoadMore = useCallback(async () => {
+    if (!nextCursor || loadingMore || queryLoading) return;
+    const requestId = requestIdRef.current;
+    setLoadingMore(true);
+    setLoadMoreError(null);
+    try {
+      const page = await fetchPage(activeQuery, nextCursor);
+      if (requestId !== requestIdRef.current) return;
+      setJobs((previous) => mergeJobPages(previous, page.items));
+      setNextCursor(page.nextCursor);
+    } catch (error) {
+      if (isAbortError(error) || requestId !== requestIdRef.current) return;
+      setLoadMoreError(error instanceof Error ? error.message : 'Could not load more jobs.');
+    } finally {
+      if (requestId === requestIdRef.current) {
+        setLoadingMore(false);
+      }
+    }
+  }, [activeQuery, fetchPage, loadingMore, nextCursor, queryLoading]);
+
+  const sentinelRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node || typeof IntersectionObserver === 'undefined') return;
+      const scrollRoot = node.closest('.pn-split__list');
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            void handleLoadMore();
+          }
+        },
+        {
+          root: scrollRoot instanceof Element ? scrollRoot : null,
+          rootMargin: '240px 0px',
+        },
+      );
+      observer.observe(node);
+      return () => observer.disconnect();
+    },
+    [handleLoadMore],
+  );
+
+  const handleSaveSearch = useCallback(
+    async (input: SavedSearchInput, editingId: string | null) => {
+      const saved = await persistSearch(input, editingId);
+      const nextSearches = editingId
+        ? savedSearches.map((item) => (item.id === saved.id ? saved : item))
+        : [saved, ...savedSearches];
+      setSavedSearches(nextSearches);
+      const nextView = `search:${saved.id}`;
+      setView(nextView);
+      if (debounceTimerRef.current !== null) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      setSearchInput('');
+      toast({ title: editingId ? 'Search updated' : 'Search saved', tone: 'success' });
+      void runQuery(nextView, '', nextSearches);
+    },
+    [persistSearch, runQuery, savedSearches],
+  );
+
+  const handleDeleteSearch = useCallback(
+    async (search: SavedSearch) => {
+      await destroySearch(search.id);
+      const nextSearches = savedSearches.filter((item) => item.id !== search.id);
+      setSavedSearches(nextSearches);
+      toast({ title: 'Search deleted', tone: 'neutral' });
+      if (view === `search:${search.id}`) {
+        setView('latest');
+        void runQuery('latest', searchInput, nextSearches);
+      }
+    },
+    [destroySearch, runQuery, savedSearches, searchInput, view],
+  );
+
+  const sidebarSections: SidebarSection[] = useMemo(() => {
+    const sections: SidebarSection[] = [
+      {
+        items: [
+          {
+            id: 'latest',
+            label: 'Latest jobs',
+            icon: 'inbox',
+            count: stats?.totalJobs,
+          },
+          {
+            id: 'remote',
+            label: 'Remote',
+            icon: 'globe',
+            count: stats?.remoteJobs,
+          },
+        ],
+      },
+    ];
+
+    if (savedSearches.length > 0) {
+      sections.push({
+        title: 'Saved searches',
+        items: savedSearches.map((item) => ({
+          id: `search:${item.id}`,
+          label: item.name,
+          icon: 'bookmark',
+        })),
+      });
+    }
+
+    if (stats && stats.companies.length > 0) {
+      sections.push({
+        title: 'Companies',
+        items: stats.companies.map((company) => ({
+          id: `company:${company.slug}`,
+          label: formatCompanyLabel(company.name, company.slug),
+          icon: 'building',
+          count: company.jobCount,
+        })),
+      });
+    }
+
+    return sections;
+  }, [savedSearches, stats]);
+
+  const activeJob = useMemo(() => {
+    if (jobs.length === 0) return null;
+    if (selectedId) {
+      const found = jobs.find((job) => job.id === selectedId);
+      if (found) return found;
+    }
+    return jobs[0] ?? null;
+  }, [jobs, selectedId]);
+
+  const activeViewTitle = useMemo(() => {
+    if (view === 'remote') return 'Remote';
+    if (activeSavedSearch) return activeSavedSearch.name;
+    if (view.startsWith('company:')) {
+      const slug = view.slice('company:'.length);
+      const company = stats?.companies.find((item) => item.slug === slug);
+      return company ? formatCompanyLabel(company.name, company.slug) : formatCompanyLabel(null, slug);
+    }
+    return 'Latest jobs';
+  }, [activeSavedSearch, stats, view]);
+
+  function openJobLink(url: string | null) {
+    if (!url) return;
+    openUrl(url);
+  }
+
+  function buildJobMenu(job: Job): MenuEntry[] {
+    const postingUrl = safeExternalUrl(job.url);
+    const applyHref = safeExternalUrl(job.applyUrl) ?? postingUrl;
+    const entries: MenuEntry[] = [];
+    if (postingUrl) {
+      entries.push({
+        label: 'Open posting',
+        icon: 'external',
+        onSelect: () => openJobLink(postingUrl),
+      });
+    }
+    if (applyHref && applyHref !== postingUrl) {
+      entries.push({
+        label: 'Open application',
+        icon: 'briefcase',
+        onSelect: () => openJobLink(applyHref),
+      });
+    }
+    if (postingUrl) {
+      entries.push({
+        label: 'Copy link',
+        icon: 'check',
+        onSelect: () => {
+          void copyJobLink(postingUrl);
+        },
+      });
+    }
+    return entries;
+  }
+
+  const hasFilters = view !== 'latest' || appliedSearch.trim().length > 0;
+  const listSubtitle = queryLoading
+    ? 'Searching…'
+    : jobs.length === 0
+      ? '0 jobs'
+      : `${jobs.length} ${jobs.length === 1 ? 'job' : 'jobs'}${nextCursor ? '+' : ''}`;
+
+  const activeSavedPublished = activeSavedSearch ? formatPublishedFilter(activeSavedSearch) : null;
+  const hasSavedCriteria = Boolean(
+    activeSavedSearch && (activeSavedSearch.keywords || activeSavedSearch.location || activeSavedPublished),
+  );
+
+  const activeCompany = activeJob ? jobCompanyLabel(activeJob) : '';
+  const activeWorkplace = activeJob ? jobWorkplaceLabel(activeJob) : null;
+  const activePostingUrl = activeJob ? safeExternalUrl(activeJob.url) : null;
+  const activeApplyUrl = activeJob ? (safeExternalUrl(activeJob.applyUrl) ?? activePostingUrl) : null;
+  const activePostedAge = activeJob ? formatPostedAge(activeJob.publishedAt ?? activeJob.createdAt) : '';
+  const activeMenu = activeJob ? buildJobMenu(activeJob) : [];
+
+  const sidebarHeader = (
+    <div className="dashboard__sidebar-header">
+      <Logo artwork={logo} title="0dayjobs" className="dashboard__logo" />
+      <SearchField
+        ref={searchInputRef}
+        value={searchInput}
+        onValueChange={handleSearchChange}
+        onKeyDown={handleSearchKeyDown}
+        placeholder="Search jobs"
+        shortcut={['⌘', 'K']}
+        aria-label="Search jobs"
+      />
+    </div>
+  );
+
+  const sidebarFooter = (
+    <Button
+      variant="default"
+      icon="plus"
+      className="dashboard__new-search"
+      onClick={() => setDialogState({ open: true, editing: null })}
+    >
+      New search
+    </Button>
+  );
+
+  return (
+    <div ref={cleanupRef} className="dashboard-shell">
+      <SplitView
+        className="dashboard"
+        sidebar={
+          sidebarOpen ? (
+            <Sidebar
+              aria-label="Views"
+              header={sidebarHeader}
+              footer={sidebarFooter}
+              sections={sidebarSections}
+              selectedId={view}
+              onSelect={handleSelectView}
+            />
+          ) : undefined
+        }
+        list={
+          <>
+            <Toolbar
+              title={activeViewTitle}
+              subtitle={listSubtitle}
+              trailing={
+                <>
+                  {activeSavedSearch ? (
+                    <Button
+                      variant="plain"
+                      size="sm"
+                      icon="sliders"
+                      onClick={() => setDialogState({ open: true, editing: activeSavedSearch })}
+                    >
+                      Edit
+                    </Button>
+                  ) : appliedSearch.trim().length > 0 ? (
+                    <Button
+                      variant="plain"
+                      size="sm"
+                      icon="bookmark"
+                      onClick={() => setDialogState({ open: true, editing: null })}
+                    >
+                      Save
+                    </Button>
+                  ) : null}
+                  <Button variant="plain" size="sm" onClick={() => void handleRefresh()}>
+                    Refresh
+                  </Button>
+                </>
+              }
+            />
+
+            {hasSavedCriteria && activeSavedSearch && (
+              <div className="dashboard__criteria" aria-label="Saved search filters">
+                {activeSavedSearch.keywords && (
+                  <Badge tone="neutral" icon="search">
+                    {activeSavedSearch.keywords}
+                  </Badge>
+                )}
+                {activeSavedSearch.location && (
+                  <Badge tone="neutral" icon="map-pin">
+                    {activeSavedSearch.location}
+                  </Badge>
+                )}
+                {activeSavedPublished && (
+                  <Badge tone="accent" icon="calendar">
+                    {activeSavedPublished}
+                  </Badge>
+                )}
+              </div>
+            )}
+
+            {queryError ? (
+              <div className="dashboard__state" role="alert">
+                <Icon name="warning" size="lg" className="dashboard__state-icon" />
+                <p className="headline dashboard__state-title">Couldn’t load jobs</p>
+                <p className="callout dashboard__state-copy">{queryError}</p>
+                <div className="dashboard__state-actions">
+                  <Button variant="primary" onClick={() => void runQuery(view, searchInput)}>
+                    Try again
+                  </Button>
                 </div>
               </div>
-            </div>
-            <div className="dashboard__row">
-              <Badge tone={job.tone === 'accent' ? 'accent' : 'neutral'} icon="clock">
-                Posted {job.posted} ago
-              </Badge>
-              <Badge icon="building">{job.department}</Badge>
-              <Badge icon="map-pin">{job.type}</Badge>
-              <Badge icon="briefcase">{job.salary}</Badge>
-            </div>
-            <Tabs
-              aria-label="Job detail"
-              defaultValue="description"
-              tabs={[
-                {
-                  value: 'description',
-                  label: 'Description',
-                  content: (
-                    <div className="dashboard__panel">
-                      <p className="dashboard__copy">{job.summary}</p>
-                      <div className="dashboard__row">
-                        {job.stack.map((tech) => (
-                          <Badge key={tech}>{tech}</Badge>
-                        ))}
-                      </div>
-                    </div>
-                  ),
-                },
-                {
-                  value: 'notes',
-                  label: 'Notes',
-                  count: 2,
-                  content: (
-                    <div className="dashboard__notes">
-                      <p className="dashboard__note">Pipeline is Greenhouse → normaliser → Postgres. Ask about the p99.</p>
-                      <p className="dashboard__copy">Referral: Ana (platform).</p>
-                    </div>
-                  ),
-                },
-                {
-                  value: 'activity',
-                  label: 'Activity',
-                  content: (
-                    <div className="dashboard__panel">
-                      <p className="dashboard__copy">Nothing yet.</p>
-                    </div>
-                  ),
-                },
-              ]}
+            ) : jobs.length === 0 ? (
+              queryLoading ? (
+                <div className="dashboard__state">
+                  <Spinner size="md" label="Searching jobs" />
+                  <p className="callout dashboard__state-copy" aria-hidden="true">
+                    Searching jobs…
+                  </p>
+                </div>
+              ) : (
+                <div className="dashboard__state">
+                  <Icon name={hasFilters ? 'search' : 'inbox'} size="lg" className="dashboard__state-icon" />
+                  <p className="headline dashboard__state-title">{hasFilters ? 'No matching jobs' : 'No jobs yet'}</p>
+                  <p className="callout dashboard__state-copy">
+                    {hasFilters
+                      ? 'Try different keywords or adjust your filters.'
+                      : 'New listings appear here as soon as the scout collects them.'}
+                  </p>
+                  <div className="dashboard__state-actions">
+                    {activeSavedSearch ? (
+                      <Button variant="default" onClick={() => setDialogState({ open: true, editing: activeSavedSearch })}>
+                        Edit search
+                      </Button>
+                    ) : hasFilters ? (
+                      <Button variant="default" onClick={handleClearFilters}>
+                        Clear filters
+                      </Button>
+                    ) : (
+                      <Button variant="default" onClick={() => void handleRefresh()}>
+                        Refresh
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              )
+            ) : (
+              <div className={queryLoading ? 'dashboard__list-items dashboard__list-items--stale' : 'dashboard__list-items'}>
+                {jobs.map((item) => {
+                  const company = jobCompanyLabel(item);
+                  const workplace = jobWorkplaceLabel(item);
+                  const age = formatPostedAge(item.publishedAt ?? item.createdAt);
+                  const menu = buildJobMenu(item);
+                  const row = (
+                    <ListItem
+                      key={item.id}
+                      title={item.title}
+                      subtitle={jobSubtitle(item)}
+                      meta={age}
+                      selected={item.id === activeJob?.id}
+                      leading={<Avatar name={company} size="md" />}
+                      trailing={
+                        workplace ? (
+                          <Badge tone={isRemoteJob(item) ? 'accent' : 'neutral'}>{workplace}</Badge>
+                        ) : item.department ? (
+                          <Badge tone="neutral">{item.department}</Badge>
+                        ) : undefined
+                      }
+                      onClick={() => setSelectedId(item.id)}
+                    />
+                  );
+                  return menu.length > 0 ? (
+                    <ContextMenu key={item.id} items={menu}>
+                      {row}
+                    </ContextMenu>
+                  ) : (
+                    row
+                  );
+                })}
+              </div>
+            )}
+
+            {jobs.length > 0 && !queryError && (
+              <div className="dashboard__list-footer">
+                {loadMoreError ? (
+                  <div className="dashboard__load-error-box" role="alert">
+                    <p className="footnote dashboard__load-error">{loadMoreError}</p>
+                    <Button variant="default" size="sm" onClick={() => void handleLoadMore()}>
+                      Retry
+                    </Button>
+                  </div>
+                ) : loadingMore ? (
+                  <div className="dashboard__load-more-busy">
+                    <Spinner size="sm" label="Loading more jobs" />
+                    <span className="footnote">Loading more…</span>
+                  </div>
+                ) : nextCursor !== null ? (
+                  <div key={nextCursor} ref={sentinelRef} className="dashboard__sentinel" aria-hidden="true" />
+                ) : (
+                  <p className="footnote dashboard__end-note">
+                    {hasFilters ? 'End of matching jobs' : 'All latest jobs loaded'}
+                  </p>
+                )}
+              </div>
+            )}
+          </>
+        }
+        detail={
+          <>
+            <Toolbar
+              title={activeJob ? activeCompany : 'Preview'}
+              leading={
+                <Button variant="plain" icon="sidebar" iconOnly onClick={onToggleSidebar}>
+                  Toggle sidebar
+                </Button>
+              }
+              trailing={
+                activeJob ? (
+                  <>
+                    {activeApplyUrl && (
+                      <Button
+                        variant="primary"
+                        icon="briefcase"
+                        trailingIcon="external"
+                        onClick={() => openJobLink(activeApplyUrl)}
+                      >
+                        Apply
+                      </Button>
+                    )}
+                    {activeMenu.length > 0 && (
+                      <MenuButton variant="plain" iconOnly icon="ellipsis" aria-label="More actions" align="end" items={activeMenu} />
+                    )}
+                  </>
+                ) : undefined
+              }
             />
-          </main>
-        </>
-      }
-    />
+            {activeJob ? (
+              <main className="dashboard__detail">
+                <header className="dashboard__header">
+                  <div className="dashboard__row">
+                    <Avatar name={activeCompany} size="lg" />
+                    <div className="dashboard__heading">
+                      <h1 className="title-2 dashboard__title">{activeJob.title}</h1>
+                      <div className="callout dashboard__subtitle">{jobSubtitle(activeJob)}</div>
+                    </div>
+                  </div>
+                  <div className="dashboard__badges">
+                    {activePostedAge && (
+                      <Badge tone="neutral" icon="clock">
+                        {activePostedAge === 'now' ? 'Posted just now' : `Posted ${activePostedAge} ago`}
+                      </Badge>
+                    )}
+                    {activeWorkplace && (
+                      <Badge tone={isRemoteJob(activeJob) ? 'accent' : 'neutral'} icon={isRemoteJob(activeJob) ? 'globe' : 'map-pin'}>
+                        {activeWorkplace}
+                      </Badge>
+                    )}
+                    {activeJob.department && <Badge icon="building">{activeJob.department}</Badge>}
+                    <Badge icon="briefcase">{providerLabel(activeJob.provider)}</Badge>
+                  </div>
+                </header>
+                <hr className="dashboard__divider" />
+                <JobDescription description={activeJob.description} postingUrl={activePostingUrl} />
+              </main>
+            ) : (
+              <main className="dashboard__detail dashboard__detail--empty">
+                <p className="callout dashboard__copy">
+                  {jobs.length === 0 ? 'Job previews will appear here once listings are available.' : 'Select a job from the list to preview it.'}
+                </p>
+              </main>
+            )}
+          </>
+        }
+      />
+
+      {dialogState.open && (
+        <SavedSearchDialog
+          key={dialogState.editing?.id ?? `new:${searchInput}`}
+          open={dialogState.open}
+          editing={dialogState.editing}
+          initialKeywords={dialogState.editing ? '' : searchInput.trim()}
+          onClose={() => setDialogState({ open: false, editing: null })}
+          onSave={handleSaveSearch}
+          onDelete={handleDeleteSearch}
+        />
+      )}
+    </div>
   );
+}
+
+interface JobsErrorBoundaryProps {
+  onRetry: () => void;
+  renderError: (message: string, onRetry: () => void) => ReactNode;
+  children: ReactNode;
+}
+
+class JobsErrorBoundary extends Component<JobsErrorBoundaryProps, { error: Error | null }> {
+  override state: { error: Error | null } = { error: null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  override render() {
+    if (this.state.error) {
+      return this.props.renderError(this.state.error.message || 'Check your connection and try again.', this.props.onRetry);
+    }
+    return this.props.children;
+  }
 }
