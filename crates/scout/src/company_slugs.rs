@@ -1,6 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
     io::{BufRead, BufReader},
+    time::Duration,
 };
 
 use crate::{
@@ -10,7 +11,7 @@ use crate::{
 };
 use flate2::read::MultiGzDecoder;
 use reqwest::{
-    Client,
+    Client, Method, Response, StatusCode,
     header::{CONTENT_LENGTH, RANGE},
 };
 use serde::Deserialize;
@@ -41,13 +42,24 @@ struct ClusterEntry {
 pub struct CompanyExtractor {
     client: Client,
     providers: Vec<Provider>,
+    collections_index_url: String,
+    collinfo_fallback_url: String,
+    max_retries: usize,
 }
 
 impl CompanyExtractor {
     pub fn new(providers: &[Provider]) -> Result<Self> {
         Ok(Self {
-            client: Client::builder().user_agent("ATSDiscovery/1.0").build()?,
+            client: Client::builder()
+                .user_agent("ATSDiscovery/1.0")
+                .connect_timeout(Duration::from_secs(15))
+                .timeout(Duration::from_secs(60))
+                .build()?,
             providers: providers.into(),
+            collections_index_url: "https://data.commoncrawl.org/cc-index/collections/index.html"
+                .into(),
+            collinfo_fallback_url: "https://index.commoncrawl.org/collinfo.json".into(),
+            max_retries: 3,
         })
     }
 
@@ -56,33 +68,142 @@ impl CompanyExtractor {
             providers = self.providers.len(),
             "querying latest Common Crawl index"
         );
-        let Some(latest_crawl) = self.latest_common_crawl().await? else {
+        let Some(latest_crawl_id) = self.latest_crawl_id().await? else {
             warn!("no Common Crawl index collections found");
             return Ok(HashMap::new());
         };
-        info!(crawl_id = %latest_crawl.id, "using Common Crawl index");
+        info!(crawl_id = %latest_crawl_id, "using Common Crawl index");
 
         let mut slugs: HashMap<Provider, Vec<String>> = HashMap::new();
 
         for provider in &self.providers {
-            let provider_slugs = self.discover_slugs(&latest_crawl.id, provider).await?;
+            let provider_slugs = self.discover_slugs(&latest_crawl_id, provider).await?;
             slugs.insert(provider.clone(), provider_slugs);
         }
 
         Ok(slugs)
     }
 
-    async fn latest_common_crawl(&self) -> Result<Option<CommonCrawlEntry>> {
-        let entries: Vec<CommonCrawlEntry> = self
-            .client
-            .get("https://index.commoncrawl.org/collinfo.json")
-            .send()
-            .await?
-            .error_for_status()?
-            .json()
-            .await?;
+    async fn latest_crawl_id(&self) -> Result<Option<String>> {
+        match self
+            .send_with_retry(Method::GET, &self.collections_index_url, None)
+            .await
+        {
+            Ok(response) => match response.text().await {
+                Ok(html) => {
+                    let prefix = "CC-MAIN-";
+                    let id_len = "CC-MAIN-YYYY-WW".len();
+                    let bytes = html.as_bytes();
+                    let mut latest: Option<&str> = None;
+                    let mut offset = 0;
 
-        Ok(entries.into_iter().next())
+                    while let Some(rel) = html[offset..].find(prefix) {
+                        let start = offset + rel;
+                        let end = start + id_len;
+                        if end <= bytes.len() {
+                            let candidate = &html[start..end];
+                            let cb = candidate.as_bytes();
+                            let valid_digits = cb[8].is_ascii_digit()
+                                && cb[9].is_ascii_digit()
+                                && cb[10].is_ascii_digit()
+                                && cb[11].is_ascii_digit()
+                                && cb[12] == b'-'
+                                && cb[13].is_ascii_digit()
+                                && cb[14].is_ascii_digit();
+                            let boundary_after = bytes
+                                .get(end)
+                                .is_none_or(|b| !b.is_ascii_alphanumeric() && *b != b'-');
+                            if valid_digits
+                                && boundary_after
+                                && latest.is_none_or(|cur| candidate > cur)
+                            {
+                                latest = Some(candidate);
+                            }
+                        }
+                        offset = start + prefix.len();
+                    }
+
+                    if let Some(id) = latest {
+                        return Ok(Some(id.to_owned()));
+                    }
+                    warn!(
+                        url = %self.collections_index_url,
+                        "no CC-MAIN collection ID found in static index; falling back to collinfo.json"
+                    );
+                }
+                Err(err) => {
+                    warn!(
+                        url = %self.collections_index_url,
+                        error = ?err,
+                        "failed to read static Common Crawl index body; falling back to collinfo.json"
+                    );
+                }
+            },
+            Err(err) => {
+                warn!(
+                    url = %self.collections_index_url,
+                    error = ?err,
+                    "failed to query static Common Crawl index; falling back to collinfo.json"
+                );
+            }
+        }
+
+        let response = self
+            .send_with_retry(Method::GET, &self.collinfo_fallback_url, None)
+            .await?;
+        let entries: Vec<CommonCrawlEntry> = response.json().await?;
+        Ok(entries.into_iter().next().map(|entry| entry.id))
+    }
+
+    async fn send_with_retry(
+        &self,
+        method: Method,
+        url: &str,
+        range: Option<&str>,
+    ) -> Result<Response> {
+        let mut attempt = 0usize;
+        loop {
+            let mut request = self.client.request(method.clone(), url);
+            if let Some(range_header) = range {
+                request = request.header(RANGE, range_header);
+            }
+            match request.send().await {
+                Ok(response)
+                    if attempt < self.max_retries
+                        && (response.status() == StatusCode::TOO_MANY_REQUESTS
+                            || response.status() == StatusCode::FORBIDDEN
+                            || response.status().is_server_error()) =>
+                {
+                    attempt += 1;
+                    let backoff = Duration::from_secs(1u64 << attempt);
+                    warn!(
+                        url,
+                        status = response.status().as_u16(),
+                        attempt,
+                        wait_secs = backoff.as_secs(),
+                        "transient HTTP error from Common Crawl; retrying"
+                    );
+                    tokio::time::sleep(backoff).await;
+                }
+                Ok(response) => return Ok(response.error_for_status()?),
+                Err(err)
+                    if attempt < self.max_retries
+                        && (err.is_connect() || err.is_timeout() || err.is_request()) =>
+                {
+                    attempt += 1;
+                    let backoff = Duration::from_secs(1u64 << attempt);
+                    warn!(
+                        url,
+                        error = ?err,
+                        attempt,
+                        wait_secs = backoff.as_secs(),
+                        "transient transport error from Common Crawl; retrying"
+                    );
+                    tokio::time::sleep(backoff).await;
+                }
+                Err(err) => return Err(err.into()),
+            }
+        }
     }
 
     async fn discover_slugs(
@@ -188,7 +309,7 @@ impl CompanyExtractor {
     /// Binary-searches `cluster.idx` via 64 KB HTTP Range requests, then scans forward
     /// until keys pass `surt_prefix` (handles large providers spanning dozens of blocks).
     async fn find_cdx_blocks(&self, idx_url: &str, surt_prefix: &str) -> Result<Vec<CdxBlock>> {
-        let head = self.client.head(idx_url).send().await?.error_for_status()?;
+        let head = self.send_with_retry(Method::HEAD, idx_url, None).await?;
         let total_size: u64 = head
             .headers()
             .get(CONTENT_LENGTH)
@@ -318,13 +439,10 @@ impl CompanyExtractor {
     }
 
     async fn http_range(&self, url: &str, start: u64, end: u64) -> Result<Vec<u8>> {
+        let range = format!("bytes={start}-{end}");
         let bytes = self
-            .client
-            .get(url)
-            .header(RANGE, format!("bytes={start}-{end}"))
-            .send()
+            .send_with_retry(Method::GET, url, Some(&range))
             .await?
-            .error_for_status()?
             .bytes()
             .await?;
         Ok(bytes.to_vec())

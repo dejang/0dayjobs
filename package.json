@@ -6,7 +6,8 @@
   "scripts": {
     "build": "pnpm -r --if-present build",
     "clean": "pnpm -r --if-present run clean",
-    "lint": "rqcode check . && cargo clippy --workspace --all-targets -- -D warnings && pnpm -r --if-present lint"
+    "lint:rqcode": "for target in . apps/* packages/* crates crates/*; do if [ -d \"$target\" ]; then rqcode check \"$target\" || exit 1; fi; done",
+    "lint": "pnpm run lint:rqcode && cargo clippy --workspace --all-targets -- -D warnings && pnpm -r --if-present lint"
   },
   "engines": {
     "node": ">=22.0.0"

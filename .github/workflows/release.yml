@@ -14,8 +14,7 @@ permissions:
   contents: read
 
 env:
-  GCP_REGION: us-central1
-  AR_REPOSITORY: 0dayjobs
+  AR_REPOSITORY: zerodayjobs
   IMAGE_NAME: backend
 
 jobs:
@@ -28,6 +27,8 @@ jobs:
     needs: verify
     runs-on: ubuntu-latest
     environment: production
+    env:
+      GCP_REGION: ${{ vars.GCP_REGION || 'us-central1' }}
     permissions:
       contents: read
       id-token: write

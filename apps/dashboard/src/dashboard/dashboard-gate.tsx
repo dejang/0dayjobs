@@ -18,7 +18,10 @@ export interface DashboardGateProps {
   openUrl?: (url: string) => void;
 }
 
-const defaultLoadDashboard = () => import('./dashboard.js').then((module) => ({ default: module.Dashboard }));
+const defaultLoadDashboard = () =>
+  import('./dashboard.js').then(({ Dashboard }) => ({
+    default: () => <Dashboard />,
+  }));
 const defaultCheckMe = () => fetchMe();
 const defaultOpenUrl = (url: string) => window.location.assign(url);
 const getNull = () => null;

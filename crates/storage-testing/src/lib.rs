@@ -88,3 +88,20 @@ impl TestDatabase {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{TestDatabase, TestResult, seed_user};
+
+    #[tokio::test]
+    async fn run_provisions_isolated_migrated_database() -> TestResult {
+        TestDatabase::from_env()?
+            .run(|storage| async move {
+                let mut conn = storage.connection().await?;
+                let id = seed_user(&mut conn, "Test", "test@example.com").await?;
+                assert!(!id.is_nil());
+                Ok(())
+            })
+            .await
+    }
+}

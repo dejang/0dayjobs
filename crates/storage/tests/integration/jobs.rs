@@ -2,8 +2,8 @@
 mod tests {
     use chrono::{TimeDelta, Utc};
     use storage::{
-        ExtractorRun, Job, JobCatalogStats, JobFilter, JobPage, NewJob, NewSavedSearch,
-        SavedSearch, SavedSearchChanges,
+        ExtractorRun, Job, JobFilter, JobPage, NewJob, NewSavedSearch, SavedSearch,
+        SavedSearchChanges,
     };
     use storage_testing::{TestResult, seed_user};
 
@@ -194,21 +194,6 @@ mod tests {
                 .await?;
                 assert_eq!(combined.items.len(), 1);
                 assert_eq!(combined.items[0].external_id, "j1");
-
-                // Refreshing catalog stats writes global counts and per-company counts.
-                let refreshed = JobCatalogStats::refresh(&mut conn).await?;
-                assert_eq!(refreshed.total_jobs, 3);
-                assert_eq!(refreshed.remote_jobs, 1);
-                assert_eq!(refreshed.companies.len(), 2);
-                assert_eq!(refreshed.companies[0].slug, "northwind");
-                assert_eq!(refreshed.companies[0].job_count, 2);
-                assert_eq!(refreshed.companies[1].slug, "acme");
-                assert_eq!(refreshed.companies[1].job_count, 1);
-
-                let loaded = JobCatalogStats::load(&mut conn, 1).await?;
-                assert_eq!(loaded.total_jobs, 3);
-                assert_eq!(loaded.companies.len(), 1);
-                assert_eq!(loaded.companies[0].slug, "northwind");
 
                 Ok(())
             })

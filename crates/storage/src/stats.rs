@@ -124,3 +124,80 @@ impl JobCatalogStats {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use chrono::Utc;
+    use storage_testing::{TestDatabase, TestResult};
+
+    use crate::{Job, JobCatalogStats, NewJob};
+
+    fn sample_job(
+        company_slug: &str,
+        company_name: &str,
+        external_id: &str,
+        is_remote: bool,
+    ) -> NewJob {
+        NewJob {
+            provider: "ashby".into(),
+            company_slug: company_slug.into(),
+            company_name: Some(company_name.into()),
+            external_id: external_id.into(),
+            title: format!("Role {external_id}"),
+            location: Some(if is_remote { "Remote" } else { "Berlin" }.into()),
+            is_remote: Some(is_remote),
+            workplace_type: Some(if is_remote { "Remote" } else { "On-site" }.into()),
+            department: Some("Engineering".into()),
+            published_at: Some(Utc::now()),
+            updated_at: None,
+            url: format!("https://jobs.ashbyhq.com/{company_slug}/{external_id}"),
+            apply_url: None,
+            description: Some("Details".into()),
+        }
+    }
+
+    #[tokio::test]
+    async fn refresh_and_load_record_global_and_company_counts() -> TestResult {
+        TestDatabase::from_env()?
+            .run(|storage| async move {
+                let mut conn = storage.connection().await?;
+
+                let empty = JobCatalogStats::load(&mut conn, 10).await?;
+                assert_eq!(empty.total_jobs, 0);
+                assert_eq!(empty.remote_jobs, 0);
+                assert_eq!(empty.updated_at, None);
+                assert!(empty.companies.is_empty());
+
+                Job::upsert_many(
+                    &mut conn,
+                    &[
+                        sample_job("acme", "Acme", "j1", false),
+                        sample_job("northwind", "Northwind", "j2", true),
+                        sample_job("northwind", "Northwind", "j3", false),
+                    ],
+                )
+                .await?;
+
+                let refreshed = JobCatalogStats::refresh(&mut conn).await?;
+                assert_eq!(refreshed.total_jobs, 3);
+                assert_eq!(refreshed.remote_jobs, 1);
+                assert!(refreshed.updated_at.is_some());
+                assert_eq!(refreshed.companies.len(), 2);
+                assert_eq!(refreshed.companies[0].slug, "northwind");
+                assert_eq!(refreshed.companies[0].job_count, 2);
+                assert_eq!(refreshed.companies[1].slug, "acme");
+                assert_eq!(refreshed.companies[1].job_count, 1);
+
+                let limited = JobCatalogStats::load(&mut conn, 1).await?;
+                assert_eq!(limited.total_jobs, 3);
+                assert_eq!(limited.companies.len(), 1);
+                assert_eq!(limited.companies[0].slug, "northwind");
+
+                let zero_limit = JobCatalogStats::load(&mut conn, 0).await?;
+                assert!(zero_limit.companies.is_empty());
+
+                Ok(())
+            })
+            .await
+    }
+}
