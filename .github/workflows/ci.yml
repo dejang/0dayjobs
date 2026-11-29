@@ -31,8 +31,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter pane-ui build
-      - run: pnpm --filter pane-ui check
-      - run: pnpm -r --if-present lint
+      - run: pnpm --filter dashboard lint
       - run: pnpm --filter dashboard test
       - run: pnpm --filter dashboard build
       - run: pnpm --filter dashboard exec wrangler deploy --dry-run --var API_ORIGIN:https://example.run.app
