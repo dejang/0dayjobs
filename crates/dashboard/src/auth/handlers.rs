@@ -1,5 +1,3 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use axum::{
     Json,
     http::StatusCode,
@@ -12,7 +10,7 @@ use uuid::Uuid;
 
 use super::{
     accounts::AccountService,
-    jwt::{Claims, JwtAuth},
+    jwt::{Claims, JwtAuth, unix_now},
     oidc::{OAuthProvider, OidcClient},
 };
 
@@ -90,7 +88,7 @@ impl OAuthHandlers {
             .unwrap_or_else(|| "/dashboard".to_string());
 
         let nonce = Uuid::new_v4().simple().to_string();
-        let now = now_secs();
+        let now = unix_now();
         let cookie = match self.auth.oauth_state_cookie(
             provider.as_str(),
             &nonce,
@@ -189,7 +187,7 @@ impl OAuthHandlers {
             }
         };
 
-        let session_cookie = match self.auth.session_cookie(&user.id.to_string(), now_secs()) {
+        let session_cookie = match self.auth.session_cookie(&user.id.to_string(), unix_now()) {
             Ok(cookie) => cookie,
             Err(error) => {
                 error!(%error, provider = provider_name, "failed to mint session cookie");
@@ -241,12 +239,6 @@ impl OAuthHandlers {
             StatusCode::NO_CONTENT,
         )
     }
-}
-
-fn now_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |duration| duration.as_secs())
 }
 
 fn notice_redirect(provider: OAuthProvider, state: &str) -> Response {

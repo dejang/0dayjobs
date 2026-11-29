@@ -1,6 +1,14 @@
-use std::sync::Arc;
+use std::{
+    sync::Arc,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
-use axum::{extract::Request, http::StatusCode, middleware::Next, response::Response};
+use axum::{
+    extract::Request,
+    http::{HeaderValue, StatusCode, header::SET_COOKIE},
+    middleware::Next,
+    response::Response,
+};
 use axum_extra::extract::{
     CookieJar,
     cookie::{Cookie, SameSite},
@@ -8,7 +16,7 @@ use axum_extra::extract::{
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation, decode, encode};
 use serde::{Deserialize, Serialize};
 use time::Duration;
-use tracing::debug;
+use tracing::{debug, error};
 
 use crate::error::ConfigError;
 
@@ -165,8 +173,31 @@ impl JwtAuth {
                 StatusCode::UNAUTHORIZED
             })?;
         let claims = self.validate_token(token)?;
+        let subject = claims.sub.clone();
         request.extensions_mut().insert(claims);
-        Ok(next.run(request).await)
+        let mut response = next.run(request).await;
+        match self.session_cookie(&subject, unix_now()) {
+            Err(error) => error!(%error, "could not mint the session cookie"),
+            Ok(cookie) => {
+                let handler_set_cookie =
+                    response.headers().get_all(SET_COOKIE).iter().any(|value| {
+                        value
+                            .to_str()
+                            .ok()
+                            .and_then(|raw| Cookie::parse_encoded(raw).ok())
+                            .is_some_and(|set| set.name() == cookie.name())
+                    });
+                if handler_set_cookie {
+                    debug!(
+                        name = cookie.name(),
+                        "session cookie already set by a handler"
+                    );
+                } else if let Ok(value) = HeaderValue::from_str(&cookie.encoded().to_string()) {
+                    response.headers_mut().append(SET_COOKIE, value);
+                }
+            }
+        }
+        Ok(response)
     }
 
     fn build_cookie(
@@ -184,5 +215,118 @@ impl JwtAuth {
             .secure(self.secure_cookies)
             .max_age(Duration::seconds(clamped))
             .build()
+    }
+}
+
+pub(crate) fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error;
+
+    use axum::{
+        body::Body,
+        http::{
+            Method, Request, StatusCode,
+            header::{COOKIE, SET_COOKIE},
+        },
+    };
+    use storage::StorageBuilder;
+    use storage_testing::TestResult;
+    use tower::ServiceExt;
+    use url::Url;
+
+    use super::*;
+    use crate::{OAuthClients, OidcClient, OidcConfig, router};
+
+    async fn set_cookies(
+        auth: JwtAuth,
+        path: &str,
+        cookie: &Cookie<'static>,
+    ) -> Result<(StatusCode, Vec<String>), Box<dyn Error + Send + Sync>> {
+        let origin = Url::parse("http://localhost:5174")?;
+        let clients = OAuthClients {
+            linkedin: OidcClient::new(OidcConfig::linkedin("cid", "csec", origin.clone())?)?,
+            google: OidcClient::new(OidcConfig::google("gcid", "gcsec", origin)?)?,
+        };
+        let storage =
+            StorageBuilder::new("postgres://user:pass@127.0.0.1:5433/unused?sslmode=disable")
+                .build()?;
+        let response = router(auth, clients, storage, None)
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri(path)
+                    .header(
+                        COOKIE,
+                        format!("theme=dark; {}={}", cookie.name(), cookie.value()),
+                    )
+                    .body(Body::empty())?,
+            )
+            .await?;
+        let status = response.status();
+        let mut cookies = Vec::new();
+        for value in response.headers().get_all(SET_COOKIE) {
+            cookies.push(value.to_str()?.to_owned());
+        }
+        Ok((status, cookies))
+    }
+
+    #[tokio::test]
+    async fn every_authenticated_call_slides_the_session_window() -> TestResult {
+        let auth =
+            JwtAuth::new("0123456789abcdef0123456789abcdef", "session")?.with_ttl_secs(3600)?;
+        let issued = auth.session_cookie("user-42", unix_now() - 60)?;
+
+        let before = unix_now();
+        let (status, cookies) = set_cookies(auth.clone(), "/me", &issued).await?;
+        let after = unix_now();
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(cookies.len(), 1, "{cookies:?}");
+
+        let renewed = Cookie::parse(&cookies[0])?;
+        assert_eq!(renewed.name(), "session");
+        assert_ne!(renewed.value(), issued.value(), "the window must slide");
+        assert_eq!(renewed.max_age().map(|age| age.whole_seconds()), Some(3600));
+        assert_eq!(renewed.path(), Some("/"));
+        assert_eq!(renewed.http_only(), Some(true));
+        assert_eq!(renewed.same_site(), Some(SameSite::Lax));
+
+        let claims = auth
+            .validate_token(renewed.value())
+            .map_err(|status| format!("renewed token does not validate ({status})"))?;
+        assert_eq!(claims.sub, "user-42");
+        assert!(
+            (before + 3600..=after + 3600).contains(&claims.exp),
+            "exp={} is not a fresh window from now",
+            claims.exp
+        );
+
+        let (_, again) = set_cookies(auth.clone(), "/me", &renewed.into_owned()).await?;
+        assert_eq!(
+            again.len(),
+            1,
+            "the renewed token must renew too: {again:?}"
+        );
+
+        let (status, cookies) = set_cookies(auth.clone(), "/jobs?remote=maybe", &issued).await?;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            cookies.len(),
+            1,
+            "a rejected request must still slide: {cookies:?}"
+        );
+
+        let (status, cookies) = set_cookies(auth, "/auth/session", &issued).await?;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(cookies.len(), 1, "renewal fought the clear: {cookies:?}");
+        assert!(cookies[0].starts_with("session=;"), "{}", cookies[0]);
+
+        Ok(())
     }
 }
