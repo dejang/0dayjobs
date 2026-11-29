@@ -1,4 +1,3 @@
-import './dashboard.css';
 import {
   Component,
   Suspense,
@@ -13,6 +12,7 @@ import {
 } from 'react';
 import { Avatar } from 'pane-ui/atoms/avatar';
 import { Badge } from 'pane-ui/atoms/badge';
+import { cx } from 'pane-ui/cx';
 import { Button } from 'pane-ui/atoms/button';
 import { Icon } from 'pane-ui/atoms/icon';
 import { Spinner } from 'pane-ui/atoms/spinner';
@@ -52,6 +52,20 @@ import {
   type SavedSearch,
   type SavedSearchInput,
 } from './saved-searches.js';
+
+const DETAIL_ROOT = 'h-dvh [&_*::selection]:bg-accent-soft [&_*::selection]:text-label';
+
+const DETAIL = 'grid content-start gap-4 p-6';
+
+const DETAIL_EMPTY = 'grid place-content-center text-center gap-4 p-6 min-h-[calc(100%_-_var(--toolbar-height))]';
+
+const STATE = 'grid justify-items-center text-center gap-2 px-5 py-8';
+
+const STATE_COPY = 'm-0 max-w-[32ch] type-callout text-label-secondary';
+
+const COPY = 'm-0 type-callout text-label-secondary';
+
+const LIST_ITEMS = 'grid transition-opacity duration-(--duration-fast) ease-(--ease-standard) motion-reduce:transition-none';
 
 export interface DashboardProps {
   loadJobs?: (query: JobQuery, cursor: string | null, signal?: AbortSignal) => Promise<JobsPage>;
@@ -177,8 +191,8 @@ export function Dashboard({
   }, [loadBootstrap]);
 
   const staticSidebarHeader = (
-    <div className="dashboard__sidebar-header">
-      <Logo artwork={logo} title="0dayjobs" className="dashboard__logo" />
+    <div className="grid gap-3">
+      <Logo artwork={logo} title="0dayjobs" className="h-7 px-1" />
       <SearchField
         value={initialSearch}
         disabled
@@ -195,7 +209,7 @@ export function Dashboard({
       onRetry={retryBootstrap}
       renderError={(message, onRetry) => (
         <SplitView
-          className="dashboard"
+          className={DETAIL_ROOT}
           sidebar={
             sidebarOpen ? (
               <Sidebar
@@ -209,10 +223,10 @@ export function Dashboard({
           list={
             <>
               <Toolbar title="Latest jobs" />
-              <div className="dashboard__state" role="alert">
-                <Icon name="warning" size="lg" className="dashboard__state-icon" />
-                <p className="headline dashboard__state-title">Couldn’t load jobs</p>
-                <p className="callout dashboard__state-copy">{message}</p>
+              <div className={STATE} role="alert">
+                <Icon name="warning" size="lg" className="text-label-secondary" />
+                <p className="m-0 type-headline text-label">Couldn’t load jobs</p>
+                <p className={STATE_COPY}>{message}</p>
                 <Button variant="primary" onClick={onRetry}>
                   Try again
                 </Button>
@@ -229,8 +243,8 @@ export function Dashboard({
                   </Button>
                 }
               />
-              <main className="dashboard__detail dashboard__detail--empty">
-                <p className="callout dashboard__copy">Select a job once the feed loads.</p>
+              <main className={DETAIL_EMPTY}>
+                <p className={COPY}>Select a job once the feed loads.</p>
               </main>
             </>
           }
@@ -240,7 +254,7 @@ export function Dashboard({
       <Suspense
         fallback={
           <SplitView
-            className="dashboard"
+            className={DETAIL_ROOT}
             sidebar={
               sidebarOpen ? (
                 <Sidebar
@@ -254,9 +268,9 @@ export function Dashboard({
             list={
               <>
                 <Toolbar title="Latest jobs" subtitle="Loading…" />
-                <div className="dashboard__state">
+                <div className={STATE}>
                   <Spinner size="md" label="Loading jobs" />
-                  <p className="callout dashboard__state-copy" aria-hidden="true">
+                  <p className={STATE_COPY} aria-hidden="true">
                     Loading latest jobs…
                   </p>
                 </div>
@@ -272,8 +286,8 @@ export function Dashboard({
                     </Button>
                   }
                 />
-                <main className="dashboard__detail dashboard__detail--empty">
-                  <p className="callout dashboard__copy">Loading job preview…</p>
+                <main className={DETAIL_EMPTY}>
+                  <p className={COPY}>Loading job preview…</p>
                 </main>
               </>
             }
@@ -489,7 +503,7 @@ function DashboardContent({
   const sentinelRef = useCallback(
     (node: HTMLDivElement | null) => {
       if (!node || typeof IntersectionObserver === 'undefined') return;
-      const scrollRoot = node.closest('.pn-split__list');
+      const scrollRoot = node.closest('[data-slot=split-list]');
       const observer = new IntersectionObserver(
         (entries) => {
           if (entries.some((entry) => entry.isIntersecting)) {
@@ -498,7 +512,7 @@ function DashboardContent({
         },
         {
           root: scrollRoot instanceof Element ? scrollRoot : null,
-          rootMargin: '240px 0px',
+          rootMargin: '30% 0%',
         },
       );
       observer.observe(node);
@@ -662,8 +676,8 @@ function DashboardContent({
   const activeMenu = activeJob ? buildJobMenu(activeJob) : [];
 
   const sidebarHeader = (
-    <div className="dashboard__sidebar-header">
-      <Logo artwork={logo} title="0dayjobs" className="dashboard__logo" />
+    <div className="grid gap-3">
+      <Logo artwork={logo} title="0dayjobs" className="h-7 px-1" />
       <SearchField
         ref={searchInputRef}
         value={searchInput}
@@ -680,7 +694,7 @@ function DashboardContent({
     <Button
       variant="default"
       icon="plus"
-      className="dashboard__new-search"
+      className="w-full justify-center"
       onClick={() => setDialogState({ open: true, editing: null })}
     >
       New search
@@ -688,9 +702,9 @@ function DashboardContent({
   );
 
   return (
-    <div ref={cleanupRef} className="dashboard-shell">
+    <div ref={cleanupRef} className="h-dvh">
       <SplitView
-        className="dashboard"
+        className={DETAIL_ROOT}
         sidebar={
           sidebarOpen ? (
             <Sidebar
@@ -737,7 +751,7 @@ function DashboardContent({
             />
 
             {hasSavedCriteria && activeSavedSearch && (
-              <div className="dashboard__criteria" aria-label="Saved search filters">
+              <div className="flex flex-wrap items-center gap-1 px-3 py-2 border-b border-separator bg-surface-sunken" aria-label="Saved search filters">
                 {activeSavedSearch.keywords && (
                   <Badge tone="neutral" icon="search">
                     {activeSavedSearch.keywords}
@@ -757,11 +771,11 @@ function DashboardContent({
             )}
 
             {queryError ? (
-              <div className="dashboard__state" role="alert">
-                <Icon name="warning" size="lg" className="dashboard__state-icon" />
-                <p className="headline dashboard__state-title">Couldn’t load jobs</p>
-                <p className="callout dashboard__state-copy">{queryError}</p>
-                <div className="dashboard__state-actions">
+              <div className={STATE} role="alert">
+                <Icon name="warning" size="lg" className="text-label-secondary" />
+                <p className="m-0 type-headline text-label">Couldn’t load jobs</p>
+                <p className={STATE_COPY}>{queryError}</p>
+                <div className="mt-2">
                   <Button variant="primary" onClick={() => void runQuery(view, searchInput)}>
                     Try again
                   </Button>
@@ -769,22 +783,22 @@ function DashboardContent({
               </div>
             ) : jobs.length === 0 ? (
               queryLoading ? (
-                <div className="dashboard__state">
+                <div className={STATE}>
                   <Spinner size="md" label="Searching jobs" />
-                  <p className="callout dashboard__state-copy" aria-hidden="true">
+                  <p className={STATE_COPY} aria-hidden="true">
                     Searching jobs…
                   </p>
                 </div>
               ) : (
-                <div className="dashboard__state">
-                  <Icon name={hasFilters ? 'search' : 'inbox'} size="lg" className="dashboard__state-icon" />
-                  <p className="headline dashboard__state-title">{hasFilters ? 'No matching jobs' : 'No jobs yet'}</p>
-                  <p className="callout dashboard__state-copy">
+                <div className={STATE}>
+                  <Icon name={hasFilters ? 'search' : 'inbox'} size="lg" className="text-label-secondary" />
+                  <p className="m-0 type-headline text-label">{hasFilters ? 'No matching jobs' : 'No jobs yet'}</p>
+                  <p className={STATE_COPY}>
                     {hasFilters
                       ? 'Try different keywords or adjust your filters.'
                       : 'New listings appear here as soon as the scout collects them.'}
                   </p>
-                  <div className="dashboard__state-actions">
+                  <div className="mt-2">
                     {activeSavedSearch ? (
                       <Button variant="default" onClick={() => setDialogState({ open: true, editing: activeSavedSearch })}>
                         Edit search
@@ -802,7 +816,7 @@ function DashboardContent({
                 </div>
               )
             ) : (
-              <div className={queryLoading ? 'dashboard__list-items dashboard__list-items--stale' : 'dashboard__list-items'}>
+              <div className={cx(LIST_ITEMS, queryLoading && 'opacity-60')}>
                 {jobs.map((item) => {
                   const company = jobCompanyLabel(item);
                   const workplace = jobWorkplaceLabel(item);
@@ -838,23 +852,23 @@ function DashboardContent({
             )}
 
             {jobs.length > 0 && !queryError && (
-              <div className="dashboard__list-footer">
+              <div className="grid justify-items-center gap-2 p-3 border-t border-separator">
                 {loadMoreError ? (
-                  <div className="dashboard__load-error-box" role="alert">
-                    <p className="footnote dashboard__load-error">{loadMoreError}</p>
+                  <div className="grid justify-items-center gap-2" role="alert">
+                    <p className="m-0 type-footnote text-danger text-center">{loadMoreError}</p>
                     <Button variant="default" size="sm" onClick={() => void handleLoadMore()}>
                       Retry
                     </Button>
                   </div>
                 ) : loadingMore ? (
-                  <div className="dashboard__load-more-busy">
+                  <div className="inline-flex items-center justify-center gap-2 text-label-secondary">
                     <Spinner size="sm" label="Loading more jobs" />
-                    <span className="footnote">Loading more…</span>
+                    <span className="type-footnote">Loading more…</span>
                   </div>
                 ) : nextCursor !== null ? (
-                  <div key={nextCursor} ref={sentinelRef} className="dashboard__sentinel" aria-hidden="true" />
+                  <div key={nextCursor} ref={sentinelRef} className="w-full h-0.25" aria-hidden="true" />
                 ) : (
-                  <p className="footnote dashboard__end-note">
+                  <p className="m-0 type-footnote text-label-secondary text-center">
                     {hasFilters ? 'End of matching jobs' : 'All latest jobs loaded'}
                   </p>
                 )}
@@ -892,16 +906,16 @@ function DashboardContent({
               }
             />
             {activeJob ? (
-              <main className="dashboard__detail">
-                <header className="dashboard__header">
-                  <div className="dashboard__row">
+              <main className={DETAIL}>
+                <header className="grid gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <Avatar name={activeCompany} size="lg" />
-                    <div className="dashboard__heading">
-                      <h1 className="title-2 dashboard__title">{activeJob.title}</h1>
-                      <div className="callout dashboard__subtitle">{jobSubtitle(activeJob)}</div>
+                    <div className="grid gap-1 min-w-0">
+                      <h1 className="m-0 type-title-2 text-label text-balance">{activeJob.title}</h1>
+                      <div className="type-callout text-label-secondary">{jobSubtitle(activeJob)}</div>
                     </div>
                   </div>
-                  <div className="dashboard__badges">
+                  <div className="flex flex-wrap items-center gap-2">
                     {activePostedAge && (
                       <Badge tone="neutral" icon="clock">
                         {activePostedAge === 'now' ? 'Posted just now' : `Posted ${activePostedAge} ago`}
@@ -916,12 +930,12 @@ function DashboardContent({
                     <Badge icon="briefcase">{providerLabel(activeJob.provider)}</Badge>
                   </div>
                 </header>
-                <hr className="dashboard__divider" />
+                <hr className="w-full m-0 border-t border-separator" />
                 <JobDescription description={activeJob.description} postingUrl={activePostingUrl} />
               </main>
             ) : (
-              <main className="dashboard__detail dashboard__detail--empty">
-                <p className="callout dashboard__copy">
+              <main className={DETAIL_EMPTY}>
+                <p className={COPY}>
                   {jobs.length === 0 ? 'Job previews will appear here once listings are available.' : 'Select a job from the list to preview it.'}
                 </p>
               </main>

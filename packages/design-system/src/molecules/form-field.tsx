@@ -31,26 +31,41 @@ export function FormField({ label, help, error, layout = 'stacked', children, cl
     // Pane's text inputs register with the Field themselves; anything else is labelled by reference.
     const native = isPnTextInput(children.type);
     control = native
-      ? React.cloneElement(children, { invalid: invalid || undefined, disabled: children.props.disabled ?? disabled })
-      : React.cloneElement(children, { 'aria-labelledby': id + '-label', 'aria-describedby': help != null || invalid ? noteId : undefined });
+      ? React.cloneElement(children, {
+          invalid: invalid || undefined,
+          disabled: children.props.disabled ?? disabled,
+          className: cx('w-full', children.props.className as string | undefined),
+        })
+      : React.cloneElement(children, {
+          'aria-labelledby': id + '-label',
+          'aria-describedby': help != null || invalid ? noteId : undefined,
+          className: cx('w-full', children.props.className as string | undefined),
+        });
   } else {
     control = <TextField invalid={invalid} disabled={disabled} {...fieldProps} />;
   }
   return (
-    <Field.Root invalid={invalid} disabled={disabled} className={cx('pn-formfield', 'pn-formfield--' + layout, className)}>
-      <Field.Label id={id + '-label'} className="pn-formfield__label">
+    <Field.Root
+      invalid={invalid}
+      disabled={disabled}
+      className={cx('grid', layout === 'inline' ? 'grid-cols-[9.5rem_minmax(0,1fr)] gap-3 items-start' : 'gap-2', className)}
+    >
+      <Field.Label
+        id={id + '-label'}
+        className={cx('text-(length:--type-callout) font-medium text-label', layout === 'inline' ? 'text-right leading-(--control-md)' : 'leading-(--type-callout--line-height)')}
+      >
         {label}
       </Field.Label>
-      <div className="pn-formfield__control">
+      <div className="grid gap-1.5 min-w-0">
         {control}
         {invalid ? (
-          <Field.Error id={noteId} match className="pn-formfield__error">
+          <Field.Error id={noteId} match className="flex items-start gap-1 m-0 text-(length:--type-footnote) leading-(--type-footnote--line-height) text-danger [&>svg]:mt-0.25">
             <Icon name="warning" size="sm" />
             <span>{error}</span>
           </Field.Error>
         ) : (
           help != null && (
-            <Field.Description id={noteId} className="pn-formfield__help">
+            <Field.Description id={noteId} className="flex items-start gap-1 m-0 text-(length:--type-footnote) leading-(--type-footnote--line-height) text-label-secondary">
               {help}
             </Field.Description>
           )

@@ -15,12 +15,7 @@
         d.dataset.platform = /mac|iphone|ipad|ipod|ios/i.test(p) ? 'apple' : 'other';
         var t = 'system';
         if (t === 'system') {
-          var m = function (q) {
-            return window.matchMedia && matchMedia(q).matches;
-          };
-          var k = m('(prefers-color-scheme: dark)'),
-            c = m('(prefers-contrast: more)');
-          t = c ? (k ? 'hc-dark' : 'hc-light') : k ? 'dark' : 'light';
+          t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
         }
         d.dataset.theme = t;
       })();

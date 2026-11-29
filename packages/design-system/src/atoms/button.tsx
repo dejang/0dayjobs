@@ -3,6 +3,35 @@ import { cx } from '../cx.js';
 import { Icon, type IconName } from './icon.js';
 import { Tooltip } from './tooltip.js';
 
+const BASE =
+  'inline-flex items-center justify-center gap-1 appearance-none font-medium whitespace-nowrap cursor-default select-none transition-[background-color,box-shadow] hover:wash-hover active:wash-pressed focus-visible:outline-none focus-visible:shadow-(--elevation-focus) disabled:opacity-(--opacity-disabled) disabled:pointer-events-none motion-reduce:transition-none';
+
+const TYPE = 'text-(length:--type-body) leading-(--type-body--line-height) tracking-(--type-body--letter-spacing)';
+
+const VARIANTS = {
+  default: 'bg-surface-control text-label shadow-(--elevation-control)',
+  primary: 'bg-accent text-on-accent shadow-(--elevation-control)',
+  destructive: 'bg-surface-control text-danger shadow-(--elevation-control)',
+  plain: 'bg-transparent text-label shadow-none',
+};
+
+const SIZES = {
+  sm: 'h-(--control-sm) rounded-[calc(var(--radius-sm)_-_0.0625rem)] text-(length:--type-callout) leading-(--type-callout--line-height) tracking-(--type-body--letter-spacing)',
+  md: cx('h-(--control-md) rounded-sm', TYPE),
+  lg: cx('h-(--control-lg) rounded-sm', TYPE),
+};
+
+const PADDING = { sm: 'px-2', md: 'px-3', lg: 'px-4' };
+
+const SQUARE = { sm: 'w-(--control-sm)', md: 'w-(--control-md)', lg: 'w-(--control-lg)' };
+
+/** The Button class string, for Base UI slots that render their own button element. */
+export function buttonClasses(opts: { variant?: ButtonProps['variant']; size?: ButtonProps['size']; iconOnly?: boolean } = {}) {
+  const { variant = 'default', size = 'md', iconOnly } = opts;
+  const s = size ?? 'md';
+  return cx(BASE, VARIANTS[variant ?? 'default'], SIZES[s], iconOnly ? cx('px-0', SQUARE[s]) : PADDING[s]);
+}
+
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   /** default: raised push button · primary: the one accent action · plain: borderless, for toolbars and rows · destructive: push button with a danger label. */
   variant?: 'default' | 'primary' | 'plain' | 'destructive';
@@ -29,13 +58,14 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
     <button
       ref={ref}
       type={type}
+      data-variant={variant}
       aria-label={name}
       {...rest}
-      className={cx('pn-btn', 'pn-btn--' + variant, 'pn-btn--' + size, iconOnly && 'pn-btn--icon', className)}
+      className={cx(buttonClasses({ variant, size, iconOnly }), className)}
     >
       {icon && <Icon name={icon} size={iconSize} />}
-      {!iconOnly && children != null && <span className="pn-btn__label">{children}</span>}
-      {trailingIcon && <Icon name={trailingIcon} size="sm" className="pn-btn__trailing" />}
+      {!iconOnly && children != null && <span>{children}</span>}
+      {trailingIcon && <Icon name={trailingIcon} size="sm" className="-ml-0.25 opacity-80" />}
     </button>
   );
   const tip = tooltip === false ? null : (tooltip ?? name);

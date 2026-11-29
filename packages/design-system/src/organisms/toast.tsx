@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Toast as BaseToast } from '@base-ui/react/toast';
 import { cx } from '../cx.js';
+import { buttonClasses } from '../atoms/button.js';
 import { Icon, type IconName } from '../atoms/icon.js';
 
 export interface ToastOptions {
@@ -74,6 +75,20 @@ export interface ToasterProps {
   className?: string;
 }
 
+const TONE_LEADING: Record<string, string> = {
+  success: 'text-success',
+  warning: 'text-warning',
+  danger: 'text-danger',
+  neutral: 'text-accent-text',
+  info: 'text-accent-text',
+};
+
+const TOAST =
+  'group relative flex items-center gap-3 p-3 pl-3.5 rounded-lg select-none bg-material-menu text-label shadow-(--elevation-popover) material-blur transition-[opacity,transform] duration-(--duration-slow) ease-(--ease-standard) motion-reduce:transition-none [transform:translate(var(--toast-swipe-movement-x,0),var(--toast-swipe-movement-y,0))] data-[starting-style]:opacity-0 data-[starting-style]:[transform:translateX(0.75rem)] data-[ending-style]:opacity-0 data-[ending-style]:[transform:translate(calc(var(--toast-swipe-movement-x,0)_+_1.5rem),var(--toast-swipe-movement-y,0))] data-[limited]:hidden';
+
+const CLOSE =
+  'absolute -top-1.5 -left-1.5 inline-flex items-center justify-center appearance-none cursor-default select-none size-5 rounded-full bg-material-menu text-label-secondary shadow-(--elevation-popover) opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:outline-none focus-visible:shadow-(--elevation-focus) [&_svg]:size-2.5 [&_svg]:stroke-[2.2] motion-reduce:transition-none';
+
 function ToastList() {
   const { toasts } = BaseToast.useToastManager<Extra>();
   return (
@@ -81,14 +96,16 @@ function ToastList() {
       {toasts.map((t) => {
         const tone = t.type ?? 'neutral';
         return (
-          <BaseToast.Root key={t.id} toast={t} swipeDirection={['right', 'up']} className={cx('pn-toast', 'pn-toast--' + tone)}>
-            <span className="pn-toast__leading">{t.data?.leading ?? <Icon name={t.data?.icon ?? TONE_ICON[tone] ?? 'info'} size="lg" />}</span>
-            <div className="pn-toast__text">
-              <BaseToast.Title className="pn-toast__title" />
-              <BaseToast.Description className="pn-toast__message" />
+          <BaseToast.Root key={t.id} toast={t} swipeDirection={['right', 'up']} className={TOAST}>
+            <span className={cx('flex-none inline-flex', TONE_LEADING[tone] ?? 'text-accent-text')}>
+              {t.data?.leading ?? <Icon name={t.data?.icon ?? TONE_ICON[tone] ?? 'info'} size="lg" />}
+            </span>
+            <div className="flex-1 min-w-0">
+              <BaseToast.Title className="m-0 text-(length:--type-callout) leading-(--type-callout--line-height) font-semibold" />
+              <BaseToast.Description className="m-0 text-(length:--type-callout) leading-(--type-callout--line-height) text-label-secondary line-clamp-2" />
             </div>
-            {t.actionProps && <BaseToast.Action className="pn-btn pn-btn--default pn-btn--sm pn-toast__action" />}
-            <BaseToast.Close className="pn-btn pn-btn--plain pn-btn--sm pn-btn--icon pn-toast__close" aria-label="Dismiss">
+            {t.actionProps && <BaseToast.Action className={cx(buttonClasses({ size: 'sm' }), 'flex-none')} />}
+            <BaseToast.Close className={CLOSE} aria-label="Dismiss">
               <Icon name="close" size="sm" />
             </BaseToast.Close>
           </BaseToast.Root>
@@ -114,7 +131,7 @@ export function Toaster({ limit = 3, className }: ToasterProps) {
   return (
     <BaseToast.Provider toastManager={manager} limit={limit}>
       <BaseToast.Portal>
-        <BaseToast.Viewport className={cx('pn-toaster', className)}>
+        <BaseToast.Viewport className={cx('fixed top-4 right-4 z-(--z-index-toast) flex flex-col gap-2 w-90 max-w-[calc(100vw_-_2rem)] outline-none', className)}>
           <ToastList />
         </BaseToast.Viewport>
       </BaseToast.Portal>

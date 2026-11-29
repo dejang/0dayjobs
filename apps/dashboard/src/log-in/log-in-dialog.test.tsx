@@ -28,7 +28,7 @@ describe('LogInDialog', () => {
 
   test('names the product once: the logo above the title is decoration', () => {
     show();
-    expect(screen.getByRole('dialog', { name: 'Log in to 0dayjobs' }).querySelector('.log-in__logo svg')).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Log in to 0dayjobs' }).querySelector('svg')).toBeTruthy();
     expect(screen.queryByRole('img', { name: /0dayjobs/ })).toBeNull();
   });
 

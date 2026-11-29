@@ -12,6 +12,8 @@ import type { ProviderId } from '@/shared/provider-id.js';
 import previewDark from './assets/preview-dark.webp';
 import previewLight from './assets/preview-light.webp';
 
+const PHOTO = 'absolute inset-0 size-full object-cover object-left-top blur-glass scale-[1.04]';
+
 export interface DashboardGateProps {
   checkMe?: () => Promise<MeStatus>;
   loadDashboard?: () => Promise<{ default: ComponentType }>;
@@ -132,13 +134,13 @@ function DashboardGateContent({ mePromise, LazyDashboard, openingId, lastUsedId,
 
 function DashboardBackdrop({ scrim = true, children }: { scrim?: boolean; children?: ReactNode }) {
   return (
-    <div className="dashboard-backdrop">
-      <div className="dashboard-backdrop__media" aria-hidden="true">
-        <img className="dashboard-backdrop__photo dashboard-backdrop__photo--light" src={previewLight} alt="" />
-        <img className="dashboard-backdrop__photo dashboard-backdrop__photo--dark" src={previewDark} alt="" />
-        {scrim && <div className="dashboard-backdrop__scrim" />}
+    <div data-gate className="relative w-full h-dvh overflow-hidden bg-surface-window">
+      <div className="absolute inset-0 overflow-hidden pointer-events-none select-none" aria-hidden="true">
+        <img className={PHOTO + ' dark:hidden'} src={previewLight} alt="" />
+        <img className={PHOTO + ' hidden dark:block'} src={previewDark} alt="" />
+        {scrim && <div className="absolute inset-0 bg-scrim [-webkit-backdrop-filter:blur(var(--blur-glass))] backdrop-blur-glass" />}
       </div>
-      {children != null && <div className="dashboard-backdrop__center">{children}</div>}
+      {children != null && <div className="relative z-1 grid place-items-center h-full p-5">{children}</div>}
     </div>
   );
 }
@@ -146,9 +148,9 @@ function DashboardBackdrop({ scrim = true, children }: { scrim?: boolean; childr
 function DashboardLoading() {
   return (
     <DashboardBackdrop>
-      <div className="dashboard-loading">
+      <div className="grid justify-items-center gap-3 min-w-55 px-8 py-6 rounded-lg bg-surface-content shadow-(--elevation-window)">
         <Spinner size="lg" label="Checking session" />
-        <p className="callout dashboard-loading__label" aria-hidden="true">
+        <p className="m-0 type-callout text-label-secondary" aria-hidden="true">
           Checking session…
         </p>
       </div>
@@ -158,14 +160,14 @@ function DashboardLoading() {
 
 function DashboardError({ onRetry }: { onRetry: () => void }) {
   return (
-    <div className="dashboard-error" role="alert">
-      <Logo artwork={logo} className="dashboard-error__logo" />
-      <h1 className="title-3 dashboard-error__title">Couldn’t reach 0dayjobs</h1>
-      <p className="callout dashboard-error__message">
-        <Icon name="warning" className="dashboard-error__icon" />
+    <div className="grid gap-4 w-[min(24rem,100%)] p-8 rounded-lg bg-surface-content shadow-(--elevation-window) max-tight:px-5 max-tight:py-6" role="alert">
+      <Logo artwork={logo} className="h-7" />
+      <h1 className="m-0 type-title-3 text-label">Couldn’t reach 0dayjobs</h1>
+      <p className="grid grid-cols-[auto_1fr] gap-2 m-0 p-3 rounded-sm bg-danger-soft text-danger text-pretty type-callout">
+        <Icon name="warning" className="mt-0.25" />
         <span>We couldn’t verify your session right now. Check your connection and try again.</span>
       </p>
-      <div className="dashboard-error__actions">
+      <div className="flex justify-end mt-2">
         <Button variant="primary" onClick={onRetry}>
           Try again
         </Button>

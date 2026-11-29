@@ -1,0 +1,14 @@
+@import "../styles.css";
+
+@source "./";
+
+@theme {
+  --blur-glass: 0.5rem;
+}
+
+@layer base {
+  html:has([data-gate]) [data-slot="dialog-scrim"] {
+    -webkit-backdrop-filter: blur(var(--blur-glass));
+    backdrop-filter: blur(var(--blur-glass));
+  }
+}

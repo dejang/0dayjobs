@@ -9,9 +9,11 @@
     "**/*.css"
   ],
   "exports": {
-    "./styles.css": "./dist/styles.css",
-    "./tokens.css": "./dist/tokens.css",
-    "./tokens.json": "./tokens/tokens.json",
+    "./cx": {
+      "types": "./dist/cx.d.ts",
+      "default": "./dist/cx.js"
+    },
+    "./styles.css": "./src/styles/index.css",
     "./icons/*": "./icons/*",
     "./atoms/*": {
       "types": "./dist/atoms/*.d.ts",
@@ -41,19 +43,18 @@
   },
   "files": [
     "dist",
-    "tokens",
+    "src",
     "icons",
     "fonts",
-    "docs",
     "README.md",
     "GUIDELINES.md"
   ],
   "scripts": {
-    "build": "node scripts/build.mjs",
-    "clean": "node scripts/clean.mjs",
-    "lint": "oxlint --deny-warnings",
+    "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "clean": "node -e \"for (const d of ['dist','playground/dist','node_modules/.cache']) fs.rmSync(d,{recursive:true,force:true})\"",
+    "lint": "oxlint --deny-warnings && stylelint \"src/**/*.css\"",
     "typecheck": "tsc -p tsconfig.json",
-    "check:entries": "node scripts/check-entries.mjs",
+    "check": "publint run --strict --pack npm",
     "playground": "vite",
     "playground:build": "vite build",
     "playground:preview": "vite preview"
@@ -63,15 +64,21 @@
     "react-dom": "^19.0.0"
   },
   "dependencies": {
-    "@base-ui/react": "^1.9.0"
+    "@base-ui/react": "^1.9.0",
+    "tailwind-merge": "catalog:",
+    "tailwindcss": "catalog:"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "catalog:",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",
     "@vitejs/plugin-react": "6.3.0",
     "oxlint": "catalog:",
+    "publint": "^0.3.25",
     "react": "19.2.9",
     "react-dom": "19.2.9",
+    "stylelint": "^18.1.0",
+    "stylelint-value-no-unknown-custom-properties": "^6.1.1",
     "typescript": "catalog:",
     "vite": "8.3.8"
   }

@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { cx } from '../cx.js';
 import { Icon, type IconName } from '../atoms/icon.js';
+import { ListItem } from '../molecules/list-item.js';
 
 export interface SidebarItem {
   id: string;
@@ -34,30 +35,30 @@ export function Sidebar({ sections, selectedId, defaultSelectedId, onSelect, hea
   const [own, setOwn] = React.useState(defaultSelectedId);
   const current = selectedId ?? own;
   return (
-    <nav className={cx('pn-sidebar', className)} aria-label={ariaLabel ?? 'Sidebar'}>
-      {header != null && <div className="pn-sidebar__header">{header}</div>}
-      <div className="pn-sidebar__scroll">
+    <nav className={cx('flex flex-col h-full w-full min-w-0 border-r border-separator bg-material-sidebar material-blur', className)} aria-label={ariaLabel ?? 'Sidebar'}>
+      {header != null && <div className="pt-3 px-3 pb-1 [&_[data-slot=text-field],_[data-slot=search-field]]:w-full">{header}</div>}
+      <div className="flex-1 min-h-0 overflow-auto pt-2 px-2 pb-3">
         {sections.map((s) => (
-          <div className="pn-sidebar__section" key={s.title ?? s.items.map((it) => it.id).join(',')}>
-            {s.title && <div className="pn-sidebar__heading">{s.title}</div>}
-            <ul>
+          <div className="[&+div]:mt-3" key={s.title ?? s.items.map((it) => it.id).join(',')}>
+            {s.title && <div className="py-1 px-2 type-caption text-label-secondary">{s.title}</div>}
+            <ul className="grid gap-0.25">
               {s.items.map((it) => {
                 const on = it.id === current;
                 return (
-                  <li key={it.id}>
-                    <button
-                      type="button"
-                      className={cx('pn-sidebar__item', on && 'is-selected')}
+                  <li className="min-w-0" key={it.id}>
+                    <ListItem
+                      density="compact"
+                      title={it.label}
+                      meta={it.count}
+                      leading={it.icon ? <Icon name={it.icon} className="text-accent-text" /> : undefined}
+                      selected={on}
+                      inactive
                       aria-current={on ? 'page' : undefined}
                       onClick={() => {
                         if (selectedId === undefined) setOwn(it.id);
                         onSelect?.(it.id);
                       }}
-                    >
-                      {it.icon && <Icon name={it.icon} />}
-                      <span className="pn-sidebar__label">{it.label}</span>
-                      {it.count != null && <span className="pn-sidebar__count">{it.count}</span>}
-                    </button>
+                    />
                   </li>
                 );
               })}
@@ -65,7 +66,7 @@ export function Sidebar({ sections, selectedId, defaultSelectedId, onSelect, hea
           </div>
         ))}
       </div>
-      {footer != null && <div className="pn-sidebar__footer">{footer}</div>}
+      {footer != null && <div className="pt-2 px-3 pb-3 border-t border-separator">{footer}</div>}
     </nav>
   );
 }

@@ -5,6 +5,16 @@ import { cx } from '../cx.js';
 import { Icon, type IconName } from '../atoms/icon.js';
 import { Button, type ButtonProps } from '../atoms/button.js';
 
+const POSITIONER = 'z-(--z-index-menu) outline-none';
+
+const POPUP =
+  'min-w-55 max-h-(--available-height) overflow-y-auto p-1.25 outline-none rounded-md bg-material-menu text-label shadow-(--elevation-popover) material-blur text-(length:--type-callout) leading-(--type-callout--line-height) transition-[opacity,transform,scale] origin-(--transform-origin) data-[starting-style]:opacity-0 data-[starting-style]:scale-[0.98] data-[ending-style]:opacity-0 data-[ending-style]:scale-[0.98] motion-reduce:transition-none';
+
+const ITEM =
+  'flex items-center gap-2 h-6 px-2 rounded-xs outline-none cursor-default select-none data-[highlighted]:bg-accent data-[highlighted]:text-on-accent data-[disabled]:text-label-tertiary [&[data-highlighted]_[data-slot=menu-shortcut]]:text-on-accent';
+
+const CHECK = 'inline-flex w-3.5 flex-none -mr-0.5 [&>svg]:stroke-[2]';
+
 export interface MenuAction {
   label: string;
   icon?: IconName;
@@ -37,8 +47,8 @@ function renderEntries(P: Parts, items: MenuEntry[]) {
   const flush = () => {
     if (!group) return;
     out.push(
-      <P.Group key={group.key} className="pn-menu__group">
-        <P.GroupLabel className="pn-menu__heading">{group.label}</P.GroupLabel>
+      <P.Group key={group.key}>
+        <P.GroupLabel className="pt-1 px-2 pb-0.5 text-(length:--type-footnote) leading-(--type-footnote--line-height) font-semibold text-label-secondary">{group.label}</P.GroupLabel>
         {group.children}
       </P.Group>,
     );
@@ -47,7 +57,7 @@ function renderEntries(P: Parts, items: MenuEntry[]) {
   items.forEach((e) => {
     if (!isAction(e)) {
       flush();
-      if (e.type === 'separator') out.push(<P.Separator key={nextKey('sep')} className="pn-menu__sep" />);
+      if (e.type === 'separator') out.push(<P.Separator key={nextKey('sep')} className="h-0.25 my-1.25 mx-2 bg-separator" />);
       else group = { label: e.label, children: [], key: nextKey('grp-' + e.label) };
       return;
     }
@@ -55,15 +65,15 @@ function renderEntries(P: Parts, items: MenuEntry[]) {
     const inner = (
       <>
         {e.icon && <Icon name={e.icon} />}
-        <span className="pn-menu__label">{e.label}</span>
-        {e.shortcut && <span className="pn-menu__shortcut">{e.shortcut.join('')}</span>}
+        <span className="flex-1 min-w-0 truncate">{e.label}</span>
+        {e.shortcut && <span data-slot="menu-shortcut" className="flex-none ml-6 text-label-secondary tracking-[0.04em]">{e.shortcut.join('')}</span>}
       </>
     );
-    const cls = cx('pn-menu__item', e.destructive && 'is-destructive');
+    const cls = cx(ITEM, e.destructive && 'text-danger data-[highlighted]:text-on-accent');
     const node =
       e.checked !== undefined ? (
         <P.CheckboxItem key={itemKey} className={cls} checked={e.checked} onCheckedChange={() => e.onSelect?.()} closeOnClick disabled={e.disabled}>
-          <span className="pn-menu__check">
+          <span className={CHECK}>
             <P.CheckboxItemIndicator>
               <Icon name="check" size="sm" />
             </P.CheckboxItemIndicator>
@@ -72,7 +82,7 @@ function renderEntries(P: Parts, items: MenuEntry[]) {
         </P.CheckboxItem>
       ) : (
         <P.Item key={itemKey} className={cls} onClick={() => e.onSelect?.()} disabled={e.disabled}>
-          {hasChecks && <span className="pn-menu__check" />}
+          {hasChecks && <span className={CHECK} />}
           {inner}
         </P.Item>
       );
@@ -102,8 +112,8 @@ export function Menu({ trigger, items, side = 'bottom', align = 'start', open, d
     <BaseMenu.Root open={open} defaultOpen={defaultOpen} onOpenChange={(o: boolean) => onOpenChange?.(o)}>
       <BaseMenu.Trigger render={trigger} />
       <BaseMenu.Portal>
-        <BaseMenu.Positioner side={side} align={align} sideOffset={4} className="pn-menu-positioner">
-          <BaseMenu.Popup className={cx('pn-menu', className)}>{renderEntries(BaseMenu, items)}</BaseMenu.Popup>
+        <BaseMenu.Positioner side={side} align={align} sideOffset={4} className={POSITIONER}>
+          <BaseMenu.Popup className={cx(POPUP, className)}>{renderEntries(BaseMenu, items)}</BaseMenu.Popup>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>
     </BaseMenu.Root>
@@ -151,8 +161,8 @@ export function ContextMenu({ items, children, onOpenChange, className }: Contex
     <BaseContextMenu.Root onOpenChange={(o: boolean) => onOpenChange?.(o)}>
       <BaseContextMenu.Trigger render={children} />
       <BaseContextMenu.Portal>
-        <BaseContextMenu.Positioner className="pn-menu-positioner">
-          <BaseContextMenu.Popup className={cx('pn-menu', className)}>{renderEntries(BaseContextMenu, items)}</BaseContextMenu.Popup>
+        <BaseContextMenu.Positioner className={POSITIONER}>
+          <BaseContextMenu.Popup className={cx(POPUP, className)}>{renderEntries(BaseContextMenu, items)}</BaseContextMenu.Popup>
         </BaseContextMenu.Positioner>
       </BaseContextMenu.Portal>
     </BaseContextMenu.Root>

@@ -13,8 +13,8 @@ async function scriptOf(page: string) {
 }
 
 describe('paneTheme', () => {
-  test('the landing page starts light', async () => {
-    expect(await scriptOf('/landing/index.html')).toContain('t="light"');
+  test('the landing page starts dark', async () => {
+    expect(await scriptOf('/landing/index.html')).toContain('t="dark"');
   });
 
   test('the dashboard follows the system', async () => {

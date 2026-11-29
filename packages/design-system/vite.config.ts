@@ -2,6 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const src = path.join(here, 'src');
@@ -17,11 +18,11 @@ const alias = [
 
 export default defineConfig({
   // The package root, so /fonts/ and /icons/ sit next to /src/ and the @font-face URLs in
-  // src/styles/tokens.css (../fonts/…) resolve in dev and get bundled at build time.
+  // src/styles/index.css (../../fonts/…) resolve in dev and get bundled at build time.
   root: here,
   base: './',
   publicDir: false,
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
   resolve: {
     alias,
     // One copy of React for the kit and the playground, whichever way they resolve it.

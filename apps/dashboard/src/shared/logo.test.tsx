@@ -22,6 +22,6 @@ describe('Logo', () => {
   ])('the %s artwork takes the text color, and its fold can be colored on its own', (_name, artwork) => {
     const { container } = render(<Logo artwork={artwork} />);
     expect(container.querySelector('[fill="currentColor"]')).toBeTruthy();
-    expect(container.querySelectorAll('.logo__fold')).toHaveLength(1);
+    expect(container.querySelectorAll('.fill-accent-text')).toHaveLength(1);
   });
 });

@@ -8,7 +8,7 @@ export const iconNames = Object.keys(ICONS) as IconName[];
 export interface IconProps {
   /** Which glyph to draw. */
   name: IconName;
-  /** sm 14px, md 16px (default), lg 20px, or a number of pixels. */
+  /** `icon-sm`, `icon-md` (default) or `icon-lg`, or a number of pixels. */
   size?: 'sm' | 'md' | 'lg' | number;
   /** Accessible name. Omit for decorative icons beside a text label. */
   title?: string;
@@ -16,17 +16,17 @@ export interface IconProps {
   style?: React.CSSProperties;
 }
 
-const PX = { sm: 14, md: 16, lg: 20 } as const;
+const SIZES = { sm: 'size-(--icon-sm)', md: 'size-(--icon-md)', lg: 'size-(--icon-lg)' } as const;
 
 /** Atom. A 16px line glyph drawn in the current text color. */
 export function Icon({ name, size = 'md', title, className, style }: IconProps) {
-  const px = typeof size === 'number' ? size : PX[size];
+  const px = typeof size === 'number' ? size : undefined;
   return (
     <svg
-      className={cx('pn-icon', className)}
+      className={cx('inline-block flex-none align-middle', typeof size === 'string' && SIZES[size], className)}
       viewBox="0 0 16 16"
-      width={px}
-      height={px}
+      width={px ?? 16}
+      height={px ?? 16}
       fill="none"
       stroke="currentColor"
       strokeWidth={1.5}

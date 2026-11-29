@@ -1,6 +1,8 @@
 import * as React from 'react';
 import { cx } from '../cx.js';
 
+const GROUP = 'flex items-center gap-1 flex-none';
+
 export interface ToolbarProps {
   /** The pane's title. */
   title?: React.ReactNode;
@@ -18,17 +20,26 @@ export interface ToolbarProps {
 /** Organism. The translucent bar at the top of a pane: title, subtitle and groups of controls. */
 export function Toolbar({ title, subtitle, leading, children, trailing, className }: ToolbarProps) {
   return (
-    <header className={cx('pn-toolbar', className)}>
-      {leading != null && <div className="pn-toolbar__group">{leading}</div>}
+    <header
+      className={cx(
+        'sticky top-0 z-10 flex items-center gap-2 h-(--toolbar-height) px-3 border-b border-separator bg-material-toolbar material-blur [&_[data-variant=plain]]:text-label-secondary [&_[data-variant=plain]]:hover:text-label [&_[data-slot=search-field]]:w-50',
+        className,
+      )}
+    >
+      {leading != null && <div className={GROUP}>{leading}</div>}
       {(title != null || subtitle != null) && (
-        <div className="pn-toolbar__titles">
-          {title != null && <div className="pn-toolbar__title">{title}</div>}
-          {subtitle != null && <div className="pn-toolbar__subtitle">{subtitle}</div>}
+        <div className="min-w-0 px-1">
+          {title != null && (
+            <div className="truncate text-label text-[0.9375rem] leading-(--type-body--line-height) font-semibold tracking-(--type-title-3--letter-spacing)">{title}</div>
+          )}
+          {subtitle != null && (
+            <div className="truncate text-(length:--type-footnote) leading-(--type-footnote--line-height) text-label-secondary">{subtitle}</div>
+          )}
         </div>
       )}
-      {children != null && <div className="pn-toolbar__group">{children}</div>}
-      <div className="pn-toolbar__spacer" />
-      {trailing != null && <div className="pn-toolbar__group">{trailing}</div>}
+      {children != null && <div className={GROUP}>{children}</div>}
+      <div className="flex-1" />
+      {trailing != null && <div className={GROUP}>{trailing}</div>}
     </header>
   );
 }

@@ -40,7 +40,7 @@ describe('DashboardGate', () => {
     );
 
     expect(screen.getByRole('status', { name: 'Checking session' })).toBeTruthy();
-    expect(container.querySelectorAll('img.dashboard-backdrop__photo')).toHaveLength(2);
+    expect(container.querySelectorAll('[data-gate] img')).toHaveLength(2);
     expect(loaded).toBe(0);
   });
 
@@ -63,7 +63,7 @@ describe('DashboardGate', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Log in to 0dayjobs' });
     expect(dialog).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Close/ })).toBeNull();
-    expect(container.querySelectorAll('img.dashboard-backdrop__photo')).toHaveLength(2);
+    expect(container.querySelectorAll('[data-gate] img')).toHaveLength(2);
     expect(loaded).toBe(0);
 
     await userEvent.keyboard('{Escape}');
@@ -122,7 +122,7 @@ describe('DashboardGate', () => {
 
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(screen.getByText('Couldn’t reach 0dayjobs')).toBeTruthy();
-    expect(container.querySelectorAll('img.dashboard-backdrop__photo')).toHaveLength(2);
+    expect(container.querySelectorAll('[data-gate] img')).toHaveLength(2);
     expect(loaded).toBe(0);
 
     await act(async () => {

@@ -2,6 +2,21 @@ import * as React from 'react';
 import { Switch as BaseSwitch } from '@base-ui/react/switch';
 import { cx } from '../cx.js';
 
+const LABEL = 'inline-flex items-center gap-2 text-label cursor-default text-(length:--type-body) leading-(--type-body--line-height)';
+
+const TRACK =
+  'group relative inline-block flex-none rounded-full outline-none bg-surface-sunken transition-[background-color] duration-[180ms] ease-(--ease-standard) shadow-[inset_0_0_0_0.0625rem_var(--color-border-control)] data-[checked]:bg-accent data-[checked]:shadow-none focus-visible:shadow-(--elevation-focus) focus-visible:data-[checked]:shadow-(--elevation-focus) motion-reduce:transition-none';
+
+const KNOB =
+  'absolute top-0.5 left-0.5 rounded-full bg-knob shadow-(--elevation-control) transition-transform duration-[180ms] ease-(--ease-standard) motion-reduce:transition-none';
+
+const TRACK_SIZES = { sm: 'w-6.5 h-3.75', md: 'w-8 h-4.5' };
+
+const KNOB_SIZES = {
+  sm: 'size-2.75 group-data-[checked]:translate-x-2.75',
+  md: 'size-3.5 group-data-[checked]:translate-x-3.5',
+};
+
 export interface SwitchProps {
   /** Text naming the setting. */
   label?: React.ReactNode;
@@ -25,17 +40,22 @@ export function Switch({ label, labelPosition = 'end', size = 'md', className, o
     <BaseSwitch.Root
       {...rest}
       onCheckedChange={onCheckedChange ? (c: boolean) => onCheckedChange(c) : undefined}
-      className={cx('pn-switch__track', label == null && className)}
+      className={cx(TRACK, TRACK_SIZES[size], label == null && className)}
     >
-      <BaseSwitch.Thumb className="pn-switch__knob" />
+      <BaseSwitch.Thumb className={cx(KNOB, KNOB_SIZES[size])} />
     </BaseSwitch.Root>
   );
   return (
     <label
-      className={cx('pn-switch', 'pn-switch--' + size, labelPosition === 'start' && 'pn-switch--start', rest.disabled && 'is-disabled', label != null && className)}
+      className={cx(
+        LABEL,
+        labelPosition === 'start' && 'flex-row-reverse justify-between',
+        rest.disabled && 'opacity-(--opacity-disabled)',
+        label != null && className,
+      )}
     >
       {track}
-      {label != null && <span className="pn-switch__label">{label}</span>}
+      {label != null && <span>{label}</span>}
     </label>
   );
 }

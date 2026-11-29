@@ -1,5 +1,5 @@
 export type PanePlatform = 'apple' | 'other';
-export type PaneTheme = 'light' | 'dark' | 'hc-light' | 'hc-dark';
+export type PaneTheme = 'light' | 'dark';
 export type PaneThemePreference = PaneTheme | 'system';
 
 /** True on macOS, iOS and iPadOS, where Pane uses the system font instead of Geist. */
@@ -15,13 +15,11 @@ export function applyPlatform(root: HTMLElement | undefined = typeof document !=
   if (root) root.dataset.platform = detectPlatform();
 }
 
-/** Resolves "system" from the OS appearance and contrast settings. */
+/** Resolves "system" from the OS appearance. */
 export function resolveTheme(pref: PaneThemePreference): PaneTheme {
   if (pref !== 'system') return pref;
   if (typeof window === 'undefined' || !window.matchMedia) return 'light';
-  const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-  const more = window.matchMedia('(prefers-contrast: more)').matches;
-  return more ? (dark ? 'hc-dark' : 'hc-light') : dark ? 'dark' : 'light';
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
 /** Sets data-theme on <html>. Theme lives on the root so menus, popovers and dialogs, which render at the end of <body>, inherit it. */
@@ -38,7 +36,6 @@ export function themeScript(pref: PaneThemePreference = 'system'): string {
     "(function(){var d=document.documentElement,n=navigator,p=(n.userAgentData&&n.userAgentData.platform)||n.platform||n.userAgent||'';" +
     "d.dataset.platform=/mac|iphone|ipad|ipod|ios/i.test(p)?'apple':'other';var t=" +
     JSON.stringify(pref) +
-    ";if(t==='system'){var m=function(q){return window.matchMedia&&matchMedia(q).matches},k=m('(prefers-color-scheme: dark)'),c=m('(prefers-contrast: more)');" +
-    "t=c?(k?'hc-dark':'hc-light'):(k?'dark':'light')}d.dataset.theme=t})();"
+    ";if(t==='system'){t=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}d.dataset.theme=t})();"
   );
 }

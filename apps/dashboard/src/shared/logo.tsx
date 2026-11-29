@@ -10,7 +10,7 @@ export interface LogoProps {
 export function Logo({ artwork, title, className = '' }: LogoProps) {
   return (
     <span
-      className={'logo ' + className}
+      className={'block text-label [&>svg]:block [&>svg]:h-full [&>svg]:w-auto ' + className}
       role={title ? 'img' : undefined}
       aria-label={title}
       aria-hidden={title ? undefined : true}

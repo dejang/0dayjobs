@@ -13,7 +13,7 @@ export interface Bundle {
 
 /** The app's bundles, in build order. */
 export const BUNDLES: readonly Bundle[] = [
-  { name: 'landing', paths: ['/', '/log-in'], theme: 'light', drawing: '/landing/prerender.tsx' },
+  { name: 'landing', paths: ['/', '/log-in'], theme: 'dark', drawing: '/landing/prerender.tsx' },
   { name: 'dashboard', paths: ['/dashboard'], theme: 'system', drawing: null },
 ];
 

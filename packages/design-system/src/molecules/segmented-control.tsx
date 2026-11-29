@@ -10,6 +10,18 @@ export interface SegmentedOption {
   'aria-label'?: string;
 }
 
+const ITEM =
+  'inline-flex items-center justify-center gap-1 min-w-7 appearance-none rounded-[calc(var(--radius-sm)_-_0.125rem)] font-medium whitespace-nowrap cursor-default transition-[background-color,color] focus-visible:outline-none focus-visible:shadow-(--elevation-focus) motion-reduce:transition-none';
+
+const ITEM_OFF = 'bg-transparent text-label-secondary hover:bg-fill-hover hover:text-label';
+
+const ITEM_SIZES = {
+  sm: 'px-2 text-(length:--type-footnote) leading-(--type-footnote--line-height)',
+  md: 'px-3 text-(length:--type-callout) leading-(--type-callout--line-height)',
+};
+
+const ITEM_ON = 'bg-surface-control text-label shadow-(--elevation-control)';
+
 export interface SegmentedControlProps {
   options: SegmentedOption[];
   value?: string;
@@ -56,7 +68,7 @@ export function SegmentedControl({
     refs.current[n]?.focus();
   };
   return (
-    <div id={id} role="radiogroup" aria-label={ariaLabel} aria-labelledby={labelledBy} aria-describedby={describedBy} className={cx('pn-seg', 'pn-seg--' + size, fill && 'pn-seg--fill', className)}>
+    <div id={id} role="radiogroup" aria-label={ariaLabel} aria-labelledby={labelledBy} aria-describedby={describedBy} className={cx('gap-0.5 p-0.5 bg-surface-sunken rounded-sm', fill ? 'flex w-full [&>button]:flex-1' : 'inline-flex', size === 'sm' ? 'h-(--control-sm)' : 'h-(--control-md)', className)}>
       {options.map((o, i) => {
         const on = o.value === current;
         return (
@@ -70,7 +82,7 @@ export function SegmentedControl({
             aria-checked={on}
             aria-label={o['aria-label']}
             tabIndex={on ? 0 : -1}
-            className={cx('pn-seg__item', on && 'is-selected')}
+            className={cx(ITEM, ITEM_SIZES[size], on ? ITEM_ON : ITEM_OFF)}
             onClick={() => select(o.value)}
             onKeyDown={(e) => onKey(e, i)}
           >

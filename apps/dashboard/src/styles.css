@@ -1,0 +1,22 @@
+@import "pane-ui/styles.css";
+
+@source "./log-in";
+@source "./shared";
+@source "./shared/assets/logo.svg";
+
+@font-face {
+  font-family: "Google Sans";
+  src: url("./log-in/assets/fonts/google-sans-500-latin.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme {
+  --font-google: "Google Sans", var(--font-sans);
+
+  --breakpoint-wide: 45rem;
+  --breakpoint-narrow: 35rem;
+  --breakpoint-tight: 25rem;
+  --breakpoint-tiny: 21.875rem;
+}

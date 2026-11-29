@@ -116,15 +116,15 @@ export function SavedSearchDialog({ open, editing, initialKeywords = '', onClose
     <Dialog
       open={open}
       onClose={busy ? undefined : onClose}
-      width={460}
+      width="28.75rem"
       title={editing ? 'Edit saved search' : 'New saved search'}
       actions={
-        <div className="saved-search-dialog__actions">
+        <div className="flex items-center justify-end gap-2 w-full">
           {editing && onDelete && (
             <Button
               variant="destructive"
               icon="trash"
-              className="saved-search-dialog__delete"
+              className="me-auto"
               disabled={busy !== null}
               onClick={() => void handleDelete()}
             >
@@ -140,7 +140,7 @@ export function SavedSearchDialog({ open, editing, initialKeywords = '', onClose
         </div>
       }
     >
-      <form id={formId} className="saved-search-dialog__form" onSubmit={(event) => void handleSubmit(event)}>
+      <form id={formId} className="grid gap-3" onSubmit={(event) => void handleSubmit(event)}>
         <FormField
           label="Name"
           placeholder="e.g. Rust in Berlin"
@@ -201,7 +201,7 @@ export function SavedSearchDialog({ open, editing, initialKeywords = '', onClose
         )}
 
         {submitError && (
-          <p className="footnote saved-search-dialog__error" role="alert">
+          <p className="type-footnote m-0 text-danger" role="alert">
             {submitError}
           </p>
         )}

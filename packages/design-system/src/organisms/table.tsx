@@ -4,6 +4,31 @@ import { Icon } from '../atoms/icon.js';
 
 type Row = Record<string, unknown>;
 
+const WRAP = 'overflow-auto min-h-0 px-2 pb-2 bg-surface-content';
+
+const TABLE =
+  'w-full border-separate border-spacing-0 table-fixed text-label outline-none cursor-default text-(length:--type-callout) leading-(--type-callout--line-height) focus-visible:rounded-sm focus-visible:shadow-(--elevation-focus) [&_td:first-child]:rounded-l-sm [&_td:last-child]:rounded-r-sm [&>tbody>tr:first-child>td]:border-t-[0.25rem] [&>tbody>tr:first-child>td]:border-transparent [&>tbody>tr:first-child>td]:bg-clip-padding [&>tbody>tr:hover>td]:wash-hover';
+
+const TH =
+  'sticky top-0 z-[1] h-(--control-md) px-3 bg-surface-content border-b border-separator whitespace-nowrap text-(length:--type-footnote) leading-(--type-footnote--line-height) font-semibold text-label-secondary [&:not(:first-child)]:before:content-[""] [&:not(:first-child)]:before:absolute [&:not(:first-child)]:before:left-0 [&:not(:first-child)]:before:top-2 [&:not(:first-child)]:before:bottom-2 [&:not(:first-child)]:before:w-0.25 [&:not(:first-child)]:before:bg-separator';
+
+const SORT =
+  'group/sort inline-flex items-center gap-1 max-w-full h-full p-0 appearance-none bg-transparent text-inherit cursor-default hover:text-label focus-visible:outline-none focus-visible:rounded-xs focus-visible:shadow-(--elevation-focus)';
+
+const ARROW = 'stroke-[2] transition-transform duration-(--duration-fast) ease-(--ease-standard) motion-reduce:transition-none';
+
+const TD = 'h-7 px-3 overflow-hidden text-ellipsis whitespace-nowrap align-middle';
+
+const SELECTED_ACTIVE =
+  'bg-accent text-on-accent bg-none bg-clip-border [&_[data-slot=badge]]:bg-transparent [&_[data-slot=badge]]:text-on-accent [&_[data-slot=badge]]:shadow-[inset_0_0_0_0.0625rem_var(--color-on-accent)]';
+
+const SELECTED_INACTIVE =
+  'bg-fill-selected bg-none bg-clip-border';
+
+const alignTh = (align?: string) => (align === 'end' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left');
+
+const alignTd = (align?: string) => (align === 'end' ? 'text-right tabular-nums' : align === 'center' ? 'text-center' : '');
+
 export interface TableColumn {
   /** Field of the row this column shows, and its sort key. */
   key: string;
@@ -124,7 +149,7 @@ export function Table({
   };
 
   return (
-    <div className={cx('pn-table-wrap', className)} style={style}>
+    <div className={cx(WRAP, className)} style={style}>
       <table
         role="grid"
         aria-label={ariaLabel}
@@ -132,7 +157,7 @@ export function Table({
         tabIndex={0}
         aria-activedescendant={selIndex >= 0 ? base + '-r' + selIndex : undefined}
         onKeyDown={onKeyDown}
-        className={cx('pn-table', striped && 'pn-table--striped', density === 'compact' && 'pn-table--compact', inactive && 'is-inactive')}
+        className={cx(TABLE, striped && '[&>tbody>tr:nth-child(even):not([aria-selected="true"])>td]:bg-fill-stripe', density === 'compact' && '[&_td]:h-6')}
       >
         <colgroup>
           {columns.map((c) => (
@@ -149,12 +174,16 @@ export function Table({
                   key={c.key}
                   scope="col"
                   aria-sort={activeDirection === 'asc' ? 'ascending' : activeDirection === 'desc' ? 'descending' : c.sortable ? 'none' : undefined}
-                  className={cx('is-' + (c.align ?? 'start'))}
+                  className={cx(TH, alignTh(c.align))}
                 >
                   {c.sortable ? (
-                    <button type="button" className="pn-table__sort" onClick={() => toggleSort(c.key)}>
+                    <button type="button" className={cx(SORT, c.align === 'end' && 'flex-row-reverse')} onClick={() => toggleSort(c.key)}>
                       <span>{c.header}</span>
-                      <Icon name="chevron-down" size={12} className={cx('pn-table__arrow', on && 'is-on', activeDirection === 'asc' && 'is-asc')} />
+                      <Icon
+                        name="chevron-down"
+                        size={12}
+                        className={cx(ARROW, on ? 'opacity-100 text-label' : 'opacity-0 group-hover/sort:opacity-50', activeDirection === 'asc' && 'rotate-180')}
+                      />
                     </button>
                   ) : (
                     c.header
@@ -167,7 +196,7 @@ export function Table({
         <tbody>
           {sorted.length === 0 && (
             <tr>
-              <td colSpan={columns.length} className="pn-table__empty">
+              <td colSpan={columns.length} className={cx(TD, 'h-30! text-center text-label-secondary')}>
                 {emptyMessage}
               </td>
             </tr>
@@ -179,12 +208,20 @@ export function Table({
                 key={keyOf(r)}
                 id={base + '-r' + i}
                 aria-selected={on}
-                className={cx(on && 'is-selected')}
                 onClick={() => select(r)}
                 onDoubleClick={() => onActivate?.(keyOf(r), r)}
               >
                 {columns.map((c) => (
-                  <td key={c.key} className={cx('is-' + (c.align ?? 'start'), c.secondary && 'is-secondary')}>
+                  <td
+                    key={c.key}
+                    className={cx(
+                      TD,
+                      alignTd(c.align),
+                      c.secondary && !on && 'text-label-secondary',
+                      on && (inactive ? SELECTED_INACTIVE : SELECTED_ACTIVE),
+                      on && inactive && (c.secondary ? 'text-label-secondary' : 'text-label'),
+                    )}
+                  >
                     {c.render ? c.render(r) : (r[c.key] as React.ReactNode)}
                   </td>
                 ))}

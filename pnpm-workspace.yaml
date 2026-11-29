@@ -7,6 +7,9 @@ packages:
 catalog:
   typescript: 7.0.2
   oxlint: 1.95.0
+  tailwind-merge: 3.4.0
+  tailwindcss: 4.3.5
+  "@tailwindcss/vite": 4.3.5
 
 # pnpm blocks dependency build scripts by default; esbuild and workerd link their platform binaries
 # during postinstall.

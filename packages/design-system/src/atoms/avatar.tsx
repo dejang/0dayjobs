@@ -12,6 +12,12 @@ export interface AvatarProps {
   className?: string;
 }
 
+const SIZES = {
+  sm: 'size-6 rounded-xs text-[0.625rem]',
+  md: 'size-8 rounded-[0.4375rem] text-(length:--type-footnote)',
+  lg: 'size-11 rounded-md text-[0.9375rem]',
+};
+
 function initials(name: string) {
   const words = name.trim().split(/\s+/).filter((w) => /^[\p{L}\p{N}]/u.test(w));
   return ((words[0]?.[0] ?? '') + (words.length > 1 ? words[1][0] : '')).toUpperCase();
@@ -20,8 +26,13 @@ function initials(name: string) {
 /** Atom. A rounded-square tile for a company logo or a monogram, built on Base UI Avatar. */
 export function Avatar({ name, src, size = 'md', className }: AvatarProps) {
   return (
-    <BaseAvatar.Root className={cx('pn-avatar', 'pn-avatar--' + size, className)} role="img" aria-label={name}>
-      {src && <BaseAvatar.Image src={src} alt="" className="pn-avatar__image" />}
+    <BaseAvatar.Root
+      data-slot="avatar"
+      className={cx('relative inline-grid place-items-center flex-none overflow-hidden select-none bg-surface-sunken text-label-secondary font-semibold tracking-[0] shadow-[inset_0_0_0_0.03125rem_var(--color-separator)]', SIZES[size], className)}
+      role="img"
+      aria-label={name}
+    >
+      {src && <BaseAvatar.Image src={src} alt="" className="absolute inset-0 size-full object-cover" />}
       <BaseAvatar.Fallback aria-hidden="true">{initials(name)}</BaseAvatar.Fallback>
     </BaseAvatar.Root>
   );

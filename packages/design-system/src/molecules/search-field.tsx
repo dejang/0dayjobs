@@ -38,7 +38,7 @@ export const SearchField: MarkedTextInput<React.ForwardRefExoticComponent<Search
       size="sm"
       icon="close"
       iconOnly
-      className="pn-search__clear"
+      className="size-4.5! rounded-full! text-label-secondary! [&_svg]:size-3! [&_svg]:stroke-[2]"
       onClick={() => {
         set('');
         inner.current?.focus();
@@ -56,7 +56,9 @@ export const SearchField: MarkedTextInput<React.ForwardRefExoticComponent<Search
       size={size}
       icon="search"
       placeholder={placeholder}
-      className={cx('pn-search', className)}
+      shape="pill"
+      slot="search-field"
+      className={cx('pl-2 pr-1.25 [&>input]:pl-0.5', className)}
       value={text}
       onChange={(e) => {
         set(e.target.value);

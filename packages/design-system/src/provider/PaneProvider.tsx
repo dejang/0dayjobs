@@ -4,7 +4,7 @@ import { Toaster } from '../organisms/toast.js';
 import { applyPlatform, applyTheme, resolveTheme, type PaneThemePreference } from './platform.js';
 
 export interface PaneProviderProps {
-  /** light · dark · hc-light · hc-dark, or system (default) to follow the OS appearance and contrast settings live. */
+  /** light · dark, or system (default) to follow the OS appearance live. */
   theme?: PaneThemePreference;
   /** Mount the Toaster so toast() works anywhere (default true). */
   toaster?: boolean;
@@ -22,10 +22,10 @@ export function PaneProvider({ theme = 'system', toaster = true, children }: Pan
   React.useEffect(() => {
     applyTheme(resolveTheme(theme));
     if (theme !== 'system' || typeof window === 'undefined' || !window.matchMedia) return;
-    const queries = ['(prefers-color-scheme: dark)', '(prefers-contrast: more)'].map((q) => window.matchMedia(q));
+    const query = window.matchMedia('(prefers-color-scheme: dark)');
     const update = () => applyTheme(resolveTheme('system'));
-    queries.forEach((q) => q.addEventListener('change', update));
-    return () => queries.forEach((q) => q.removeEventListener('change', update));
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
   }, [theme]);
   return (
     <BaseTooltip.Provider delay={600}>

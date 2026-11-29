@@ -8,8 +8,6 @@
 import * as React from 'react';
 import { createRoot } from 'react-dom/client';
 
-import '../src/styles/tokens.css';
-import '../src/styles/components.css';
 import './playground.css';
 
 import { PaneProvider } from 'pane-ui/provider';
@@ -42,40 +40,39 @@ import { Toolbar } from 'pane-ui/organisms/toolbar';
 
 import { SplitView } from 'pane-ui/templates/split-view';
 
+const cx = (...parts) => parts.filter(Boolean).join(' ');
+
 const { useState } = React;
 
 /* ---------- page furniture ---------- */
 
 function Card({ name, note, wide, flush, children }) {
   return (
-    <section className={'pg-card' + (wide ? ' pg-card--wide' : '')}>
-      <header className="pg-card__head">
-        <span className="pg-card__name">{name}</span>
-        {note && <span className="pg-section__note">{note}</span>}
-        <a className="pg-link" href={'/docs/components/' + name + '.md'} target="_blank" rel="noreferrer">
-          docs
-        </a>
+    <section className={cx('bg-surface-content border border-separator rounded-md shadow-(--elevation-card)', wide && 'col-span-full')}>
+      <header className="flex items-center gap-3 py-2 px-4 border-b border-separator">
+        <span className="text-(length:--type-callout) font-semibold mr-auto">{name}</span>
+        {note && <span className="text-(length:--type-footnote) text-label-tertiary">{note}</span>}
       </header>
-      <div className={'pg-card__body' + (flush ? ' pg-card__body--flush' : '')}>{children}</div>
+      <div className={flush ? 'p-0' : 'p-4 grid gap-4'}>{children}</div>
     </section>
   );
 }
 
 function Section({ title, note, children }) {
   return (
-    <section className="pg-section">
-      <div className="pg-section__head">
-        <span className="pg-section__title">{title}</span>
-        {note && <span className="pg-section__note">{note}</span>}
+    <section className="grid gap-3">
+      <div className="flex items-baseline gap-3">
+        <span className="text-(length:--type-callout) font-semibold">{title}</span>
+        {note && <span className="text-(length:--type-footnote) text-label-tertiary">{note}</span>}
       </div>
-      <div className="pg-grid">{children}</div>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(21.25rem,1fr))] gap-4 items-start">{children}</div>
     </section>
   );
 }
 
-const Row = ({ children }) => <div className="pg-row">{children}</div>;
+const Row = ({ children }) => <div className="flex flex-wrap items-center gap-3">{children}</div>;
 
-/* ---------- the reference screen: docs/components/JobBoard.md ---------- */
+/* ---------- the reference screen ---------- */
 
 const JOBS = [
   {
@@ -182,7 +179,7 @@ function JobBoard() {
           defaultSelectedId="new"
           onSelect={(id) => toast({ title: 'Search: ' + id, message: 'The sidebar selection changed.' })}
           footer={
-            <Button variant="plain" icon="plus" className="pn-btn--plain" onClick={() => toast({ title: 'New search' })}>
+            <Button variant="plain" icon="plus" onClick={() => toast({ title: 'New search' })}>
               New search
             </Button>
           }
@@ -255,12 +252,12 @@ function JobBoard() {
               </>
             }
           />
-          <div style={{ padding: 'var(--space-5)', display: 'grid', gap: 'var(--space-4)' }}>
+          <div style={{ padding: 'calc(var(--spacing) * 5)', display: 'grid', gap: 'calc(var(--spacing) * 4)' }}>
             <Row>
               <Avatar name={job.company} size="lg" />
               <div style={{ display: 'grid', gap: 2, minWidth: 0 }}>
                 <div style={{ fontSize: 17, fontWeight: 600 }}>{job.title}</div>
-                <div style={{ color: 'var(--label-secondary)' }}>
+                <div style={{ color: 'var(--color-label-secondary)' }}>
                   {job.company} · {job.location}
                 </div>
               </div>
@@ -281,8 +278,8 @@ function JobBoard() {
                   value: 'description',
                   label: 'Description',
                   content: (
-                    <div style={{ display: 'grid', gap: 'var(--space-3)', paddingTop: 'var(--space-3)' }}>
-                      <p style={{ margin: 0, color: 'var(--label-secondary)' }}>{job.summary}</p>
+                    <div style={{ display: 'grid', gap: 'calc(var(--spacing) * 3)', paddingTop: 'calc(var(--spacing) * 3)' }}>
+                      <p style={{ margin: 0, color: 'var(--color-label-secondary)' }}>{job.summary}</p>
                       <Row>
                         {job.stack.map((s) => (
                           <Badge key={s}>{s}</Badge>
@@ -296,13 +293,13 @@ function JobBoard() {
                   label: 'Notes',
                   count: 2,
                   content: (
-                    <div style={{ display: 'grid', gap: 'var(--space-2)', paddingTop: 'var(--space-3)' }}>
+                    <div style={{ display: 'grid', gap: 'calc(var(--spacing) * 2)', paddingTop: 'calc(var(--spacing) * 3)' }}>
                       <p style={{ margin: 0 }}>Pipeline is Greenhouse → normaliser → Postgres. Ask about the p99.</p>
-                      <p style={{ margin: 0, color: 'var(--label-secondary)' }}>Referral: Ana (platform).</p>
+                      <p style={{ margin: 0, color: 'var(--color-label-secondary)' }}>Referral: Ana (platform).</p>
                     </div>
                   ),
                 },
-                { value: 'activity', label: 'Activity', content: <p style={{ paddingTop: 'var(--space-3)', color: 'var(--label-secondary)' }}>Nothing yet.</p> },
+                { value: 'activity', label: 'Activity', content: <p style={{ paddingTop: 'calc(var(--spacing) * 3)', color: 'var(--color-label-secondary)' }}>Nothing yet.</p> },
               ]}
             />
           </div>
@@ -384,11 +381,11 @@ function Atoms() {
       </Card>
 
       <Card name="Icon" note={iconNames.length + ' glyphs, drawn in currentColor'} wide>
-        <div className="pg-icons">
+        <div className="flex flex-wrap gap-4">
           {iconNames.map((n) => (
-            <span className="pg-icon" key={n}>
+            <span className="grid justify-items-center gap-1 w-19" key={n}>
               <Icon name={n} size="lg" title={n} />
-              <span className="pg-icon__name">{n}</span>
+              <span className="text-[0.625rem] text-label-tertiary font-mono">{n}</span>
             </span>
           ))}
         </div>
@@ -448,9 +445,9 @@ function Molecules() {
           aria-label="Example tabs"
           defaultValue="open"
           tabs={[
-            { value: 'open', label: 'Open', count: 24, content: <p style={{ paddingTop: 'var(--space-3)', margin: 0 }}>24 open roles.</p> },
-            { value: 'pipeline', label: 'Pipeline', count: 3, content: <p style={{ paddingTop: 'var(--space-3)', margin: 0 }}>3 in flight.</p> },
-            { value: 'closed', label: 'Closed', content: <p style={{ paddingTop: 'var(--space-3)', margin: 0 }}>Nothing closed.</p> },
+            { value: 'open', label: 'Open', count: 24, content: <p style={{ paddingTop: 'calc(var(--spacing) * 3)', margin: 0 }}>24 open roles.</p> },
+            { value: 'pipeline', label: 'Pipeline', count: 3, content: <p style={{ paddingTop: 'calc(var(--spacing) * 3)', margin: 0 }}>3 in flight.</p> },
+            { value: 'closed', label: 'Closed', content: <p style={{ paddingTop: 'calc(var(--spacing) * 3)', margin: 0 }}>Nothing closed.</p> },
             { value: 'archived', label: 'Archived', disabled: true },
           ]}
         />
@@ -475,7 +472,7 @@ function Molecules() {
         />
       </Card>
 
-      <Card name="ListItem" note="rows, selected and not">
+      <Card name="ListItem" note="rows, selected and not, and compact density">
         <ListItem
           title="Senior Rust Engineer"
           subtitle="Northwind Labs · Berlin"
@@ -494,6 +491,8 @@ function Molecules() {
         />
         <ListItem title="Archived row" subtitle="Vercel · Remote" meta="2d" inactive onClick={() => {}} />
         <ListItem title="A row that opens a link" href="https://example.com" trailing={<Badge href="x">Link</Badge>} />
+        <ListItem title="Northwind Labs" meta="3" density="compact" leading={<Icon name="building" className="text-accent-text" />} selected inactive onClick={() => {}} />
+        <ListItem title="Linear" meta="1" density="compact" leading={<Icon name="building" className="text-accent-text" />} onClick={() => {}} />
       </Card>
     </Section>
   );
@@ -508,7 +507,7 @@ const COLUMNS = [
     key: 'company',
     header: 'Company',
     render: (r) => (
-      <span style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+      <span style={{ display: 'flex', alignItems: 'center', gap: 'calc(var(--spacing) * 2)' }}>
         <Avatar name={r.company} size="sm" />
         {r.company}
       </span>
@@ -565,11 +564,11 @@ function Organisms() {
               </Button>
             }
           >
-            <div style={{ display: 'grid', gap: 'var(--space-2)' }}>
+            <div style={{ display: 'grid', gap: 'calc(var(--spacing) * 2)' }}>
               <Checkbox label="Mid" defaultChecked />
               <Checkbox label="Senior" defaultChecked />
               <Checkbox label="Staff" />
-              <p className="pg-note" style={{ margin: 0 }}>
+              <p className="text-(length:--type-footnote) text-label-secondary" style={{ margin: 0 }}>
                 Applied to every search.
               </p>
             </div>
@@ -622,7 +621,7 @@ function Organisms() {
       </Card>
 
       <Card name="Toolbar" note="one pane header, three control groups" wide flush>
-        <div style={{ background: 'var(--surface-content)' }}>
+        <div style={{ background: 'var(--color-surface-content)' }}>
           <Toolbar
             title="New today"
             subtitle="24 jobs"
@@ -670,13 +669,13 @@ function Playground() {
 
   return (
     <PaneProvider theme={theme}>
-      <div className="pg-page">
-        <header className="pg-topbar">
-          <div className="pg-topbar__text">
-            <span className="pg-title">Pane</span>
-            <span className="pg-sub">playground · deep imports, aliased to src/ for hot reload</span>
+      <div className="min-h-screen bg-surface-window text-label">
+        <header className="sticky top-0 z-10 flex items-center gap-4 py-3 px-5 border-b border-separator bg-material-toolbar material-blur">
+          <div className="grid gap-0.5 mr-auto min-w-0">
+            <span className="text-[0.9375rem] font-semibold leading-(--type-body--line-height)">Pane</span>
+            <span className="text-(length:--type-footnote) text-label-secondary">playground · deep imports, aliased to src/ for hot reload</span>
           </div>
-          <div className="pg-topbar__group">
+          <div className="flex items-center gap-2">
             <SegmentedControl
               size="sm"
               aria-label="Theme"
@@ -686,8 +685,6 @@ function Playground() {
                 { value: 'system', label: 'System' },
                 { value: 'light', label: 'Light' },
                 { value: 'dark', label: 'Dark' },
-                { value: 'hc-light', label: 'HC' },
-                { value: 'hc-dark', label: 'HC dark' },
               ]}
             />
             <Button
@@ -705,10 +702,10 @@ function Playground() {
           </div>
         </header>
 
-        <main className="pg-main">
-          <Section title="Page" note="docs/components/JobBoard.md — every layer composed into a screen">
+        <main className="max-w-310 mx-auto p-6 grid gap-6 box-content">
+          <Section title="Page" note="every layer composed into one screen">
             <Card name="Job board" note="SplitView · Sidebar · Toolbar · ListItem · Tabs" wide flush>
-              <div className="pg-window">
+              <div className="h-140 border border-separator rounded-lg shadow-(--elevation-window) overflow-hidden box-content">
                 <JobBoard />
               </div>
             </Card>
@@ -718,12 +715,12 @@ function Playground() {
           <Molecules />
           <Organisms />
 
-          <footer className="pg-footer">
-            <a className="pg-link" href="/GUIDELINES.md" target="_blank" rel="noreferrer">
+          <footer className="pt-4 pb-8 text-center text-(length:--type-footnote) text-label-tertiary">
+            <a className="text-(length:--type-footnote) text-link no-underline hover:underline" href="/GUIDELINES.md" target="_blank" rel="noreferrer">
               GUIDELINES.md
             </a>{' '}
             ·{' '}
-            <a className="pg-link" href="/README.md" target="_blank" rel="noreferrer">
+            <a className="text-(length:--type-footnote) text-link no-underline hover:underline" href="/README.md" target="_blank" rel="noreferrer">
               README.md
             </a>{' '}
             · edit src/ to hot-reload
