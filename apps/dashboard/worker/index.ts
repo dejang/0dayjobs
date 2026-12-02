@@ -1,5 +1,3 @@
-import { pageFor } from '../vite/bundles.js';
-
 export interface AssetFetcher {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
 }
@@ -29,14 +27,14 @@ const SPOOFABLE_FORWARD_HEADERS = [
   'x-real-ip',
 ] as const;
 
-export function isApiPath(pathname: string): boolean {
-  const exact = pathname === '/health' || pathname === '/me' || pathname === '/jobs' || pathname === '/searches';
+function isApiPath(pathname: string): boolean {
+  const exact = pathname === '/api/health' || pathname === '/api/me' || pathname === '/api/jobs' || pathname === '/api/searches';
   if (exact) return true;
   return (
-    pathname.startsWith('/auth/') ||
-    pathname === '/auth' ||
-    pathname.startsWith('/jobs/') ||
-    pathname.startsWith('/searches/')
+    pathname.startsWith('/api/auth/') ||
+    pathname === '/api/auth' ||
+    pathname.startsWith('/api/jobs/') ||
+    pathname.startsWith('/api/searches/')
   );
 }
 
@@ -82,7 +80,8 @@ async function proxyToApi(request: Request, url: URL, env: WorkerEnv): Promise<R
   }
 
   const upstream = new URL(env.API_ORIGIN);
-  upstream.pathname = url.pathname;
+  // The frontend calls /api/*, the backend serves the same routes at the root.
+  upstream.pathname = url.pathname.replace(/^\/api/, '') || '/';
   upstream.search = url.search;
 
   const init: RequestInit = {
@@ -117,16 +116,15 @@ async function proxyToApi(request: Request, url: URL, env: WorkerEnv): Promise<R
   });
 }
 
-export async function handleRequest(request: Request, env: WorkerEnv): Promise<Response> {
+async function handleRequest(request: Request, env: WorkerEnv): Promise<Response> {
   const url = new URL(request.url);
 
   if (isApiPath(url.pathname)) {
     return proxyToApi(request, url, env);
   }
 
-  const page = pageFor(url.pathname);
-  if (page !== null && (request.method === 'GET' || request.method === 'HEAD')) {
-    const assetUrl = new URL(page, url);
+  if (!url.pathname.includes('.') && (request.method === 'GET' || request.method === 'HEAD')) {
+    const assetUrl = new URL('/index.html', url);
     const response = await env.ASSETS.fetch(new Request(assetUrl, request));
     if (response.status !== 200 && response.status !== 304) {
       return response;

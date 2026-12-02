@@ -1,42 +1,36 @@
 {
   "name": "dashboard",
   "version": "0.1.0",
-  "description": "The 0dayjobs web app: the landing bundle and the dashboard bundle.",
+  "description": "The 0dayjobs web app: one bundle, the landing page and the jobs app.",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "pnpm typecheck && pnpm build:landing && pnpm build:dashboard",
-    "build:landing": "vite build -c vite.landing.config.ts",
-    "build:dashboard": "vite build -c vite.dashboard.config.ts",
+    "build": "pnpm typecheck && vite build",
     "preview": "vite preview",
     "clean": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\"",
     "lint": "oxlint --deny-warnings",
-    "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "bonsai-react": "0.2.0",
     "pane-ui": "workspace:*",
     "react": "19.2.9",
     "react-dom": "19.2.9",
     "react-markdown": "^10.1.0",
+    "react-router": "^8.5.3",
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "catalog:",
-    "@testing-library/dom": "^10.4.0",
-    "@testing-library/react": "16.3.3",
-    "@testing-library/user-event": "14.6.13",
     "@types/node": "^24.0.0",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",
     "@vitejs/plugin-react": "6.3.0",
-    "jsdom": "31.0.1",
     "oxlint": "catalog:",
     "typescript": "catalog:",
     "vite": "8.3.8",
-    "vitest": "5.1.1",
     "wrangler": "^4.168.0"
   }
 }

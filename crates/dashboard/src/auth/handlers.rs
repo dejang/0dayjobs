@@ -98,7 +98,7 @@ impl OAuthHandlers {
             Ok(cookie) => cookie,
             Err(error) => {
                 error!(%error, provider = provider.as_str(), "could not sign oauth state cookie");
-                return notice_redirect(provider, "failed");
+                return notice_redirect(provider, "failed", "/dashboard");
             }
         };
         let authorize_url = self.clients.client(provider).authorization_url(&nonce);
@@ -116,6 +116,11 @@ impl OAuthHandlers {
         let state_cookie = jar
             .get(&cookie_name)
             .map(|cookie| cookie.value().to_string());
+        let back = state_cookie
+            .as_deref()
+            .and_then(|token| self.auth.verify_oauth_state_cookie(token).ok())
+            .map(|claims| claims.to)
+            .unwrap_or_else(|| "/dashboard".to_string());
         let cleared_jar = jar.add(self.auth.clear_oauth_state_cookie());
 
         if let Some(error_code) = query.error.as_deref() {
@@ -128,7 +133,7 @@ impl OAuthHandlers {
                     "failed"
                 }
             };
-            return (cleared_jar, notice_redirect(provider, notice)).into_response();
+            return (cleared_jar, notice_redirect(provider, notice, &back)).into_response();
         }
 
         let (Some(code), Some(state), Some(token)) = (query.code, query.state, state_cookie) else {
@@ -136,7 +141,7 @@ impl OAuthHandlers {
                 provider = provider_name,
                 "oauth callback missing code, state, or oauth cookie"
             );
-            return (cleared_jar, notice_redirect(provider, "failed")).into_response();
+            return (cleared_jar, notice_redirect(provider, "failed", &back)).into_response();
         };
 
         let flow = match self.auth.verify_oauth_state_cookie(&token) {
@@ -146,11 +151,11 @@ impl OAuthHandlers {
                     provider = provider_name,
                     "oauth callback state or provider mismatch"
                 );
-                return (cleared_jar, notice_redirect(provider, "failed")).into_response();
+                return (cleared_jar, notice_redirect(provider, "failed", &back)).into_response();
             }
             Err(error) => {
                 debug!(%error, provider = provider_name, "invalid oauth state cookie");
-                return (cleared_jar, notice_redirect(provider, "failed")).into_response();
+                return (cleared_jar, notice_redirect(provider, "failed", &back)).into_response();
             }
         };
 
@@ -159,7 +164,7 @@ impl OAuthHandlers {
             Ok(token) => token,
             Err(error) => {
                 warn!(%error, provider = provider_name, "oauth token exchange failed");
-                return (cleared_jar, notice_redirect(provider, "failed")).into_response();
+                return (cleared_jar, notice_redirect(provider, "failed", &flow.to)).into_response();
             }
         };
 
@@ -167,7 +172,7 @@ impl OAuthHandlers {
             Ok(profile) => profile,
             Err(error) => {
                 warn!(%error, provider = provider_name, "oauth userinfo fetch failed");
-                return (cleared_jar, notice_redirect(provider, "failed")).into_response();
+                return (cleared_jar, notice_redirect(provider, "failed", &flow.to)).into_response();
             }
         };
 
@@ -176,14 +181,14 @@ impl OAuthHandlers {
                 provider = provider_name,
                 "rejected oauth sign-in with unverified email"
             );
-            return (cleared_jar, notice_redirect(provider, "unverified")).into_response();
+            return (cleared_jar, notice_redirect(provider, "unverified", &flow.to)).into_response();
         }
 
         let user = match self.accounts.sign_in_with_oauth(provider, &profile).await {
             Ok(user) => user,
             Err(error) => {
                 error!(%error, provider = provider_name, "failed to persist oauth sign-in");
-                return (cleared_jar, notice_redirect(provider, "failed")).into_response();
+                return (cleared_jar, notice_redirect(provider, "failed", &flow.to)).into_response();
             }
         };
 
@@ -191,7 +196,7 @@ impl OAuthHandlers {
             Ok(cookie) => cookie,
             Err(error) => {
                 error!(%error, provider = provider_name, "failed to mint session cookie");
-                return (cleared_jar, notice_redirect(provider, "failed")).into_response();
+                return (cleared_jar, notice_redirect(provider, "failed", &flow.to)).into_response();
             }
         };
 
@@ -241,9 +246,10 @@ impl OAuthHandlers {
     }
 }
 
-fn notice_redirect(provider: OAuthProvider, state: &str) -> Response {
+fn notice_redirect(provider: OAuthProvider, state: &str, to: &str) -> Response {
+    let separator = if to.contains('?') { '&' } else { '?' };
     Redirect::to(&format!(
-        "/log-in?state={state}&provider={}",
+        "{to}{separator}state={state}&provider={}",
         provider.as_str()
     ))
     .into_response()

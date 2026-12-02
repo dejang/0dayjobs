@@ -26,6 +26,9 @@ export const ICONS = {
   "person": "<circle cx=\"8\" cy=\"5.5\" r=\"2.75\"/><path d=\"M2.75 13.75c.6-2.6 2.6-4 5.25-4s4.65 1.4 5.25 4\"/>",
   "trash": "<path d=\"M2.75 4.25h10.5M6.25 4.25V3a.75.75 0 0 1 .75-.75h2a.75.75 0 0 1 .75.75v1.25M4.25 4.25l.6 8.6a1 1 0 0 0 1 .9h4.3a1 1 0 0 0 1-.9l.6-8.6\"/>",
   "info": "<circle cx=\"8\" cy=\"8\" r=\"5.75\"/><path d=\"M8 7.25v3.75\"/><circle cx=\"8\" cy=\"5\" r=\".8\" fill=\"currentColor\" stroke=\"none\"/>",
+  "sun": "<circle cx=\"8\" cy=\"8\" r=\"3.1\"/><path d=\"M8 1.75v1.5M8 12.75v1.5M1.75 8h1.5M12.75 8h1.5M3.6 3.6l1.06 1.06M11.34 11.34l1.06 1.06M12.4 3.6l-1.06 1.06M4.66 11.34 3.6 12.4\"/>",
+  "moon": "<path d=\"M8 2a4 4 0 0 0 6 6 6 6 0 1 1-6-6Z\"/>",
+  "contrast": "<circle cx=\"8\" cy=\"8\" r=\"5.75\"/><path d=\"M8 2.25a5.75 5.75 0 0 1 0 11.5Z\" fill=\"currentColor\" stroke=\"none\"/>",
   "warning": "<path d=\"M7.13 2.75a1 1 0 0 1 1.74 0l5.15 9a1 1 0 0 1-.87 1.5H2.85a1 1 0 0 1-.87-1.5Z\"/><path d=\"M8 6.25V9\"/><circle cx=\"8\" cy=\"11\" r=\".8\" fill=\"currentColor\" stroke=\"none\"/>",
 } as const;
 

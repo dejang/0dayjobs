@@ -1,9 +1,8 @@
 import type { Components } from 'react-markdown';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { safeExternalUrl } from './jobs.js';
 
-export interface JobDescriptionProps {
+interface JobDescriptionProps {
   description: string | null;
   postingUrl: string | null;
 }
@@ -13,12 +12,11 @@ const MARKDOWN =
 
 const MARKDOWN_COMPONENTS: Components = {
   a({ href, children }) {
-    const safeHref = safeExternalUrl(href);
-    if (!safeHref) {
+    if (!href) {
       return <span>{children}</span>;
     }
     return (
-      <a href={safeHref} target="_blank" rel="noopener noreferrer">
+      <a href={href} target="_blank" rel="noopener noreferrer">
         {children}
       </a>
     );

@@ -127,7 +127,7 @@ impl JwtAuth {
             exp: now_secs.saturating_add(flow_ttl_secs),
         };
         let token = encode(&Header::new(Algorithm::HS256), &claims, &self.encoding_key)?;
-        Ok(self.build_cookie(self.oauth_cookie_name(), token, "/auth", flow_ttl_secs))
+        Ok(self.build_cookie(self.oauth_cookie_name(), token, "/api/auth", flow_ttl_secs))
     }
 
     pub fn verify_oauth_state_cookie(
@@ -140,7 +140,7 @@ impl JwtAuth {
     }
 
     pub fn clear_oauth_state_cookie(&self) -> Cookie<'static> {
-        self.build_cookie(self.oauth_cookie_name(), String::new(), "/auth", 0)
+        self.build_cookie(self.oauth_cookie_name(), String::new(), "/api/auth", 0)
     }
 
     pub fn validate_token(&self, token: &str) -> Result<Claims, StatusCode> {
@@ -232,8 +232,8 @@ mod tests {
     use axum::{
         body::Body,
         http::{
-            Method, Request, StatusCode,
-            header::{COOKIE, SET_COOKIE},
+            HeaderValue, Method, Request, StatusCode,
+            header::{CONTENT_TYPE, COOKIE, SET_COOKIE},
         },
     };
     use storage::StorageBuilder;
@@ -249,6 +249,22 @@ mod tests {
         path: &str,
         cookie: &Cookie<'static>,
     ) -> Result<(StatusCode, Vec<String>), Box<dyn Error + Send + Sync>> {
+        let request = Request::builder()
+            .method(Method::GET)
+            .uri(path)
+            .body(Body::empty())?;
+        set_cookies_with(auth, request, cookie).await
+    }
+
+    async fn set_cookies_with(
+        auth: JwtAuth,
+        mut request: Request<Body>,
+        cookie: &Cookie<'static>,
+    ) -> Result<(StatusCode, Vec<String>), Box<dyn Error + Send + Sync>> {
+        request.headers_mut().insert(
+            COOKIE,
+            HeaderValue::from_str(&format!("theme=dark; {}={}", cookie.name(), cookie.value()))?,
+        );
         let origin = Url::parse("http://localhost:5174")?;
         let clients = OAuthClients {
             linkedin: OidcClient::new(OidcConfig::linkedin("cid", "csec", origin.clone())?)?,
@@ -258,16 +274,7 @@ mod tests {
             StorageBuilder::new("postgres://user:pass@127.0.0.1:5433/unused?sslmode=disable")
                 .build()?;
         let response = router(auth, clients, storage, None)
-            .oneshot(
-                Request::builder()
-                    .method(Method::GET)
-                    .uri(path)
-                    .header(
-                        COOKIE,
-                        format!("theme=dark; {}={}", cookie.name(), cookie.value()),
-                    )
-                    .body(Body::empty())?,
-            )
+            .oneshot(request)
             .await?;
         let status = response.status();
         let mut cookies = Vec::new();
@@ -314,7 +321,19 @@ mod tests {
             "the renewed token must renew too: {again:?}"
         );
 
-        let (status, cookies) = set_cookies(auth.clone(), "/jobs?remote=maybe", &issued).await?;
+        // /jobs is public now, so the rejected leg goes through a protected one.
+        // It needs a session with a valid subject for auth to pass: the handler
+        // itself is what rejects with BAD_REQUEST.
+        let rejected_issued = auth.session_cookie(
+            "01234567-89ab-cdef-0123-456789abcdef",
+            unix_now() - 60,
+        )?;
+        let rejected = Request::builder()
+            .method(Method::POST)
+            .uri("/searches")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(r#"{"name": "  "}"#))?;
+        let (status, cookies) = set_cookies_with(auth.clone(), rejected, &rejected_issued).await?;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(
             cookies.len(),

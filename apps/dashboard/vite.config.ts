@@ -1,28 +1,27 @@
-// The dev server and preview: both bundles on one origin, as in production.
-// The builds are vite.landing.config.ts and vite.dashboard.config.ts.
 import path from 'node:path';
+import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
-import { bundleRoutes } from './vite/bundle-routes.js';
-import { BUNDLES } from './vite/bundles.js';
-import { pagePlugins } from './vite/page-plugins.js';
+import { webManifest } from './vite/web-manifest.js';
 
 const src = path.join(import.meta.dirname, 'src');
 
 export default defineConfig({
   root: src,
   publicDir: false,
-  appType: 'mpa',
-  plugins: [...pagePlugins(src, BUNDLES), bundleRoutes(BUNDLES)],
-  // '@/' is a file under src/, as it is in types (tsconfig `paths`). Every config that loads app code
-  // needs it: this one, a bundle build, the server that prerenders, and the tests.
+  plugins: [react(), tailwindcss(), webManifest(path.join(src, 'shared/app-icons/app.webmanifest'))],
+  // '@/' is a file under src/, as it is in types (tsconfig `paths`).
   resolve: { alias: { '@': src }, dedupe: ['react', 'react-dom'] },
   server: {
     port: 5174,
     proxy: {
-      '/auth': { target: 'http://127.0.0.1:3000', changeOrigin: false },
-      '/me': { target: 'http://127.0.0.1:3000', changeOrigin: false },
-      '/jobs': { target: 'http://127.0.0.1:3000', changeOrigin: false },
-      '/searches': { target: 'http://127.0.0.1:3000', changeOrigin: false },
+      '/api/auth': { target: 'http://127.0.0.1:3000', changeOrigin: false },
+      '/api/me': { target: 'http://127.0.0.1:3000', changeOrigin: false },
+      // Only the exact API routes should proxy. '/jobs' as a bare prefix would
+      // also match the source page at /jobs/index.tsx, which Vite must serve itself.
+      '/api/jobs(\\?.*)?$': { target: 'http://127.0.0.1:3000', changeOrigin: false },
+      '/api/jobs/stats(\\?.*)?$': { target: 'http://127.0.0.1:3000', changeOrigin: false },
+      '/api/searches': { target: 'http://127.0.0.1:3000', changeOrigin: false },
     },
   },
   preview: { port: 5175 },

@@ -1,4 +1,4 @@
-export interface LogoProps {
+interface LogoProps {
   /** The logo as SVG source. */
   artwork: string;
   /** Accessible name. Omit where the product's name is right beside the logo. */

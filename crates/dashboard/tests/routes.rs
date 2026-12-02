@@ -258,9 +258,9 @@ mod tests {
                 let app = router_with_storage(auth, storage, None)?;
 
                 let (status, _) = request_api(&app, Method::GET, "/jobs", None, None).await?;
-                assert_eq!(status, StatusCode::UNAUTHORIZED);
+                assert_eq!(status, StatusCode::OK);
                 let (status, _) = request_api(&app, Method::GET, "/jobs/stats", None, None).await?;
-                assert_eq!(status, StatusCode::UNAUTHORIZED);
+                assert_eq!(status, StatusCode::OK);
 
                 for bad_path in [
                     "/jobs?limit=0",

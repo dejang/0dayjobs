@@ -182,7 +182,7 @@ mod tests {
                 assert_eq!(unverified_res.status(), StatusCode::SEE_OTHER);
                 assert_eq!(
                     location_header(unverified_res.headers())?,
-                    "/log-in?state=unverified&provider=linkedin"
+                    "/dashboard?state=unverified&provider=linkedin"
                 );
                 assert_eq!(cookie_pair(unverified_res.headers(), "session"), None);
 
@@ -198,7 +198,7 @@ mod tests {
                     .await?;
                 assert_eq!(
                     location_header(cancel_res.headers())?,
-                    "/log-in?state=cancelled&provider=linkedin"
+                    "/dashboard?state=cancelled&provider=linkedin"
                 );
 
                 let bad_state_res = app
@@ -213,7 +213,7 @@ mod tests {
                     .await?;
                 assert_eq!(
                     location_header(bad_state_res.headers())?,
-                    "/log-in?state=failed&provider=linkedin"
+                    "/dashboard?state=failed&provider=linkedin"
                 );
 
                 mock.set_fail_token(OAuthProvider::LinkedIn, true)?;
@@ -231,7 +231,7 @@ mod tests {
                     .await?;
                 assert_eq!(
                     location_header(token_fail_res.headers())?,
-                    "/log-in?state=failed&provider=linkedin"
+                    "/dashboard?state=failed&provider=linkedin"
                 );
 
                 // With a valid verified profile, the unsafe `to` fell back to /dashboard.

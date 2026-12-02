@@ -102,7 +102,7 @@ pub fn router(
         )
         .with_state(oauth.clone());
 
-    let protected_jobs = Router::new()
+    let public_jobs = Router::new()
         .route(
             "/jobs",
             get(
@@ -156,15 +156,14 @@ pub fn router(
         )
         .with_state(searches);
 
-    let protected = protected_oauth
-        .merge(protected_jobs)
-        .merge(protected_searches)
-        .layer(middleware::from_fn_with_state(
+    let protected = protected_oauth.merge(protected_searches).layer(
+        middleware::from_fn_with_state(
             auth,
             |State(auth): State<JwtAuth>, jar: CookieJar, request: Request, next: Next| async move {
                 auth.authorize(jar, request, next).await
             },
-        ));
+        ),
+    );
 
     let public_oauth = Router::new()
         .route(
@@ -218,6 +217,7 @@ pub fn router(
         .with_state(oauth);
 
     let api = public_oauth
+        .merge(public_jobs)
         .merge(protected)
         .layer(middleware::from_fn(set_no_store_cache));
 

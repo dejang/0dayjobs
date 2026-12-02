@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1c1c1e" media="(prefers-color-scheme: dark)" />
+    <title>0dayjobs</title>
+    <meta name="description" content="Free and open source job search." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="0dayjobs" />
+    <meta property="og:title" content="See a job the day it’s posted." />
+    <meta property="og:description" content="Free and open source job search." />
+    <link rel="icon" href="/shared/app-icons/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/shared/app-icons/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/shared/app-icons/apple-touch-icon.png" />
+    <script>
+      (function () {
+        var d = document.documentElement,
+          n = navigator,
+          p = (n.userAgentData && n.userAgentData.platform) || n.platform || n.userAgent || '';
+        d.dataset.platform = /mac|iphone|ipad|ipod|ios/i.test(p) ? 'apple' : 'other';
+        var t = null;
+        try {
+          t = localStorage.getItem('app.theme');
+        } catch (e) {}
+        if (t !== 'light' && t !== 'dark') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        d.dataset.theme = t;
+      })();
+    </script>
+    <noscript><style>[data-account] { visibility: visible !important; }</style></noscript>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>
+      <p class="px-(--edge) py-4 bg-warning-soft text-warning type-body">Log in needs JavaScript. Turn it on, then reload this page.</p>
+    </noscript>
+    <script type="module" src="/main.tsx"></script>
+  </body>
+</html>

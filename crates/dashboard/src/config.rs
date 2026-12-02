@@ -250,7 +250,7 @@ mod tests {
         let linkedin_url = linkedin.authorization_url("state-ln");
         assert_eq!(
             linkedin.redirect_uri(),
-            "https://app.zerodayjobs.dev/auth/linkedin/callback"
+            "https://app.zerodayjobs.dev/api/auth/linkedin/callback"
         );
         assert!(
             !linkedin_url.query_pairs().any(|(k, _)| k == "prompt"),
@@ -261,7 +261,7 @@ mod tests {
         let google_url = google.authorization_url("state-g");
         assert_eq!(
             google.redirect_uri(),
-            "https://app.zerodayjobs.dev/auth/google/callback"
+            "https://app.zerodayjobs.dev/api/auth/google/callback"
         );
         assert!(
             google_url

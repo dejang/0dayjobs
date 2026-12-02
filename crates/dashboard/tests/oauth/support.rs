@@ -109,14 +109,14 @@ pub mod harness {
             let linkedin = MockProviderState::new(
                 "ln-client-id",
                 "ln-client-secret",
-                "http://localhost:5174/auth/linkedin/callback",
+                "http://localhost:5174/api/auth/linkedin/callback",
                 "mock-linkedin-token",
                 linkedin_userinfo,
             );
             let google = MockProviderState::new(
                 "google-client-id",
                 "google-client-secret",
-                "http://localhost:5174/auth/google/callback",
+                "http://localhost:5174/api/auth/google/callback",
                 "mock-google-token",
                 google_userinfo,
             );

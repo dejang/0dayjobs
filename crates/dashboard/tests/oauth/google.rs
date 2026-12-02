@@ -53,7 +53,7 @@ mod tests {
                 );
                 assert!(
                     auth_url.query_pairs().any(|(k, v)| {
-                        k == "redirect_uri" && v == "http://localhost:5174/auth/google/callback"
+                        k == "redirect_uri" && v == "http://localhost:5174/api/auth/google/callback"
                     }),
                     "{auth_url}"
                 );
@@ -173,7 +173,7 @@ mod tests {
                 assert_eq!(cross_res.status(), StatusCode::SEE_OTHER);
                 assert_eq!(
                     location_header(cross_res.headers())?,
-                    "/log-in?state=failed&provider=google"
+                    "/dashboard?state=failed&provider=google"
                 );
                 assert_eq!(cookie_pair(cross_res.headers(), "session"), None);
 
@@ -195,7 +195,7 @@ mod tests {
                 assert_eq!(reverse_cross_res.status(), StatusCode::SEE_OTHER);
                 assert_eq!(
                     location_header(reverse_cross_res.headers())?,
-                    "/log-in?state=failed&provider=linkedin"
+                    "/dashboard?state=failed&provider=linkedin"
                 );
                 assert_eq!(cookie_pair(reverse_cross_res.headers(), "session"), None);
 
@@ -237,7 +237,7 @@ mod tests {
                     .await?;
                 assert_eq!(
                     location_header(unverified_res.headers())?,
-                    "/log-in?state=unverified&provider=google"
+                    "/dashboard?state=unverified&provider=google"
                 );
                 assert_eq!(cookie_pair(unverified_res.headers(), "session"), None);
 
@@ -253,7 +253,7 @@ mod tests {
                     .await?;
                 assert_eq!(
                     location_header(cancel_res.headers())?,
-                    "/log-in?state=cancelled&provider=google"
+                    "/dashboard?state=cancelled&provider=google"
                 );
 
                 let bad_state_res = app
@@ -268,7 +268,7 @@ mod tests {
                     .await?;
                 assert_eq!(
                     location_header(bad_state_res.headers())?,
-                    "/log-in?state=failed&provider=google"
+                    "/dashboard?state=failed&provider=google"
                 );
 
                 mock.set_fail_token(OAuthProvider::Google, true)?;
@@ -286,7 +286,7 @@ mod tests {
                     .await?;
                 assert_eq!(
                     location_header(token_fail_res.headers())?,
-                    "/log-in?state=failed&provider=google"
+                    "/dashboard?state=failed&provider=google"
                 );
 
                 Ok(())

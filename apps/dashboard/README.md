@@ -1,28 +1,28 @@
 # dashboard
 
-The 0dayjobs web app, in React and Vite. One package, two bundles that are built separately and
-share no output:
+The 0dayjobs web app, in React and Vite. One bundle, built into `dist/`, serving every page:
 
-| Bundle | Opens at | Source | Built into |
-| --- | --- | --- | --- |
-| landing | `/`, and `/log-in` with log in open | `src/landing` | `dist/landing` |
-| dashboard | `/dashboard` | `src/dashboard` | `dist/dashboard` |
+| Address | Page |
+| --- | --- |
+| `/` | the landing page |
+| `/dashboard` | the jobs app, and `/dashboard/saved`, `/applications`, `/extension` |
 
-The landing page is public and carries log in. The dashboard is behind a session and uses the
+The landing page is public and carries log in. The jobs app uses the
 [pane-ui](../../packages/design-system) kit.
 
 ## Layout
 
 ```
-src/landing/     the landing bundle
-src/dashboard/   the dashboard bundle
-src/log-in/      shared log in dialog and auth helpers
-src/shared/      code, logos and app icons both bundles may use
-vite/            bundle build, prerendering and routing
-test/            test setup
+src/app.tsx      the routes
+src/landing/     the landing page
+src/dashboard/   the jobs app
+src/log-in/      the log in dialog and its provider buttons
+src/state/       the bonsai stores both pages share
+src/shared/      the shell, the header, code, logos and app icons
+vite/            the build's plugins
 ```
 
-A bundle imports from its own folder, `src/log-in` and `src/shared`, never from the other bundle.
+A page imports from its own folder, `src/log-in`, `src/state` and `src/shared`, never from the other page.
 
 ## Run it
 
@@ -36,13 +36,12 @@ pnpm --filter dashboard dev                  # http://localhost:5174/ and /dashb
 
 | Script | What it does |
 | --- | --- |
-| `dev` | Serves both bundles on http://localhost:5174/. |
-| `build` | Typechecks, then builds the landing page, then the dashboard. |
-| `build:landing`, `build:dashboard` | Builds one bundle. |
-| `preview` | Serves both built bundles on http://localhost:5175/. |
-| `test`, `typecheck`, `clean` | As named. Lint from the repo root. |
+| `dev` | Serves the app on http://localhost:5174/, with the API proxied from :3000. |
+| `build` | Typechecks, then builds the bundle into `dist/`. |
+| `preview` | Serves the built bundle on http://localhost:5175/. |
+| `lint`, `typecheck`, `clean` | As named. |
 
 ## Deploy
 
-Serve `dist/` as it is: answer `/` and `/log-in` with `dist/landing/index.html`, and `/dashboard`
-with `dist/dashboard/index.html`.
+Serve `dist/` as it is: answer every page address with `dist/index.html`, and let `/auth`, `/me`, `/jobs`
+and `/searches` reach the API. `worker/` does both, and `wrangler.jsonc` runs it first for those addresses.

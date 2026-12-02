@@ -149,7 +149,7 @@ impl OidcClient {
 
     pub fn redirect_uri(&self) -> String {
         let origin = self.config.public_origin.as_str().trim_end_matches('/');
-        format!("{origin}/auth/{}/callback", self.config.provider.as_str())
+        format!("{origin}/api/auth/{}/callback", self.config.provider.as_str())
     }
 
     pub fn authorization_url(&self, state: &str) -> Url {

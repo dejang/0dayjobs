@@ -12,10 +12,8 @@
     "html_handling": "none",
     "run_worker_first": [
       "/",
-      "/log-in",
-      "/log-in/",
       "/dashboard",
-      "/dashboard/",
+      "/dashboard/*",
       "/auth",
       "/auth/*",
       "/me",
