@@ -6,13 +6,12 @@ import {
   useRequestStatus,
   useJobResults,
   useSelectedJob,
-  Job,
+  type Job,
   JobListProvider,
   useTotalCount,
   usePagination,
   useMoreResults,
 } from "./state";
-import { Badge } from "pane-ui/atoms/badge";
 import { Button, buttonClasses } from "pane-ui/atoms/button";
 import { Spinner } from "pane-ui/atoms/spinner";
 import { cx } from "pane-ui/cx";
@@ -31,12 +30,13 @@ export function Jobs() {
   );
 }
 
+function onSave() {}
+
 function ResultsHeader() {
   const totalCount = useTotalCount();
   const [authSession] = useAuthSession();
 
   const savedMatch = false;
-  const onSave = () => {};
   const saveDestination = "";
 
   return (
@@ -161,7 +161,7 @@ function JobsInternal() {
 
         {selectedJob !== null && (
           <article
-            key={selectedJob!.id}
+            key={selectedJob.id}
             className={cx(
               "min-h-0 p-8 rounded-lg bg-surface-content shadow-(--elevation-card) split:overflow-y-auto [scrollbar-width:thin] overscroll-contain max-split:fixed max-split:inset-0 max-split:z-(--z-index-dialog) max-split:overflow-y-auto max-split:px-(--edge) max-split:pt-0 max-split:rounded-none max-split:shadow-none",
               // !explicit && 'max-split:hidden',
@@ -178,7 +178,7 @@ function JobsInternal() {
                 Back to results
               </Button>
             </div>
-            <Listing job={selectedJob!} />
+            <Listing job={selectedJob} />
           </article>
         )}
       </div>

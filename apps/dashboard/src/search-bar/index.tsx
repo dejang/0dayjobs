@@ -1,7 +1,7 @@
 import { cx } from "pane-ui/cx";
 import { Button } from "pane-ui/atoms/button";
 import { Icon } from "pane-ui/atoms/icon";
-import { ReactElement} from "react";
+import { type ReactElement} from "react";
 import {
   DatePostedMapping,
   useDatePosted,

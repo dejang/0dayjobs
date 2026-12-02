@@ -1,10 +1,10 @@
-import { ReactNode } from "react";
+import { type ReactNode } from "react";
 import { LinkButton } from "@/shared/linkbutton";
 import { Logo } from "@/shared/logo";
 import logo from '@/shared/assets/logo.svg?raw';
 import { SearchBar } from "@/search-bar";
 import { useNavigate } from "react-router";
-import { SearchProvider, SearchState, serialize } from "@/search-bar/state";
+import { SearchProvider, type SearchState, serialize } from "@/search-bar/state";
 
 export function Landing() {
   const navigate = useNavigate();
@@ -60,10 +60,10 @@ export function Landing() {
           <div className="grid gap-5 max-w-160 type-display-part [&>p]:text-pretty">
             <p>0dayjobs is open source under AGPL-3.0. Read it, use it, change it, run your own.</p>
             <p className="flex flex-wrap gap-2 mt-1">
-              <LinkButton className="h-(--control-lg) px-4" href="#">
+              <LinkButton className="h-(--control-lg) px-4" href="https://github.com/dejang/0dayjobs">
                 Open GitHub
               </LinkButton>
-              <LinkButton className="h-(--control-lg) px-4 bg-transparent shadow-none" href="#">
+              <LinkButton className="h-(--control-lg) px-4 bg-transparent shadow-none" href="https://github.com/dejang/0dayjobs/issues">
                 Report a problem
               </LinkButton>
             </p>
@@ -77,8 +77,8 @@ export function Landing() {
           className="flex flex-wrap gap-6 [&>a]:text-label-secondary [&>a]:no-underline [&>a]:transition-colors [&>a]:hover:text-label [&>a]:focus-visible:outline-none [&>a]:focus-visible:rounded-sm [&>a]:focus-visible:shadow-(--elevation-focus) max-narrow:[&>a]:inline-flex max-narrow:[&>a]:items-center max-narrow:[&>a]:min-h-11"
           aria-label="Footer"
         >
-          <a href="#">Report a problem</a>
-          <a href="#">AGPL-3.0</a>
+          <a href="https://github.com/dejang/0dayjobs/issues">Report a problem</a>
+          <a href="https://www.gnu.org/licenses/agpl-3.0.html">AGPL-3.0</a>
         </nav>
       </footer>
 

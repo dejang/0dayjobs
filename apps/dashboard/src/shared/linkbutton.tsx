@@ -1,5 +1,5 @@
 import { cx } from "pane-ui/cx";
-import { ReactNode } from "react";
+import { type ReactNode } from "react";
 
 export function LinkButton({ href, className, children }: { href: string; className?: string; children: ReactNode }) {
   return (

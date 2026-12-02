@@ -1,20 +1,11 @@
 import {
   deserialize,
   SearchProvider,
-  SearchState,
+  type SearchState,
   serialize,
 } from "@/search-bar/state";
 import { createHook, createSelectorHook, Store } from "bonsai-react";
-import { snapshot } from "node:test";
-import {
-  createContext,
-  PropsWithChildren,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { type PropsWithChildren, useCallback } from "react";
 import { useNavigate } from "react-router";
 
 export enum Status {
@@ -197,9 +188,9 @@ class JobResultsStore extends Store<JobResultsState> {
     this.previousSearchState = state;
     try {
       const params = new URLSearchParams(state ? serialize(state) : "");
-      console.log(snapshot.cursor);
-      if (snapshot.cursor[snapshot.cursor.length - 1] !== null) {
-        params.set("cursor", snapshot.cursor[snapshot.cursor.length - 1]!);
+      const lastCursor = snapshot.cursor[snapshot.cursor.length - 1] ?? null;
+      if (lastCursor !== null) {
+        params.set("cursor", lastCursor);
       }
       const query = params.toString();
       const url = query !== "" ? `/api/jobs?${query}` : "/api/jobs";
@@ -234,107 +225,61 @@ class JobResultsStore extends Store<JobResultsState> {
   }
 }
 
-const JobListContext = createContext<JobResultsStore | null>(null);
+const jobResultsStore = new JobResultsStore({
+  status: Status.Idle,
+  jobs: [],
+  selectedJob: null,
+  cursor: [null],
+  page: 0,
+  hasNext: false,
+});
+
+const fetchOnMount = (node: HTMLDivElement | null) => {
+  if (node === null) return;
+  const searchState = deserialize(new URL(window.location.href).searchParams);
+  void jobResultsStore.fetchJobsList(searchState);
+};
 
 export function JobListProvider({ children }: PropsWithChildren) {
   const navigate = useNavigate();
-  const [store] = useState(() => {
-    return new JobResultsStore({
-      status: Status.Idle,
-      jobs: [],
-      selectedJob: null,
-      cursor: [null],
-      page: 0,
-      hasNext: false,
-    });
-  });
-
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    const searchState = deserialize(url.searchParams);
-    void store.fetchJobsList(searchState).then(() => {});
-  }, [store]);
 
   const onSearch = useCallback(
     async (state: SearchState) => {
       const query = serialize(state);
       navigate(query ? `/jobs?${query}` : "/jobs", { replace: true });
-      return store.fetchJobsList(state).then(() => {});
+      await jobResultsStore.fetchJobsList(state);
     },
-    [store, navigate],
+    [navigate],
   );
 
   return (
     <SearchProvider onSearch={onSearch}>
-      <JobListContext value={store}>{children}</JobListContext>
+      <div ref={fetchOnMount} className="contents">
+        {children}
+      </div>
     </SearchProvider>
   );
 }
 
-function useSearchStore(): JobResultsStore {
-  const store = useContext(JobListContext);
-  if (store === null) throw new Error("Must be used within a JobListProvider");
-  return store;
-}
+export const useRequestStatus = createSelectorHook(jobResultsStore, (s) => s.status);
 
-export function useRequestStatus() {
-  const store = useSearchStore();
-  const useStatus = useMemo(
-    () => createSelectorHook(store, (s) => s.status),
-    [store],
-  );
-  return useStatus();
-}
+export const useJobResults = createSelectorHook(jobResultsStore, (s) => s.jobs);
 
-export function useJobResults() {
-  const store = useSearchStore();
-  const useResults = useMemo(
-    () => createSelectorHook(store, (s) => s.jobs),
-    [store],
-  );
-  return useResults();
-}
+export const useSelectedJob = createHook(
+  jobResultsStore,
+  (s) => s.selectedJob,
+  (v: number | null) => ({ selectedJob: v }),
+);
 
-export function useSelectedJob() {
-  const store = useSearchStore();
-  const useSelected = useMemo(
-    () =>
-      createHook(
-        store,
-        (s) => s.selectedJob,
-        (v: number | null) => ({ selectedJob: v }),
-      ),
-    [store],
-  );
-  return useSelected();
-}
+export const useTotalCount = createSelectorHook(jobResultsStore, (s) => s.jobs.length);
 
-export function useTotalCount() {
-  const store = useSearchStore();
-  return useMemo(
-    () => createSelectorHook(store, (s) => s.jobs.length),
-    [store],
-  )();
-}
+export const usePagination = createHook(
+  jobResultsStore,
+  (s) => s.page,
+  (v: number, snapshot: JobResultsState): Partial<JobResultsState> => {
+    const cursor = v < snapshot.page ? snapshot.cursor.slice(0, snapshot.cursor.length - 2) : snapshot.cursor;
+    return { page: v, cursor };
+  },
+);
 
-export function usePagination() {
-  const store = useSearchStore();
-  return useMemo(
-    () =>
-      createHook(
-        store,
-        (s) => s.page,
-        (v: number): Partial<JobResultsState> => {
-          const snapshot = store.getSnapshot();
-          const cursor = v < snapshot.page ? snapshot.cursor.slice(0, snapshot.cursor.length - 2) : snapshot.cursor;
-          return { page: v, cursor }
-        },
-      ),
-    [store],
-  )();
-}
-
-export function useMoreResults() {
-  const store = useSearchStore();
-  return useMemo(() => createSelectorHook(store, (s) => s.hasNext), [store])();
-}
+export const useMoreResults = createSelectorHook(jobResultsStore, (s) => s.hasNext);

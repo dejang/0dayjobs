@@ -41,9 +41,7 @@ class SearchStore extends Store<SearchState> {
       (s) => s.isSearching,
       () => {
         const snapshot = this.getSnapshot();
-        this.onSearch(snapshot).then(() => {
-          this.update({isSearching: false})
-        });
+        this.onSearch(snapshot).then(() => this.update({ isSearching: false }));
       },
     );
 
@@ -51,9 +49,7 @@ class SearchStore extends Store<SearchState> {
       (s) => s.datePosted,
       () => {
         const snapshot = this.getSnapshot();
-        this.onSearch(snapshot).then(() => {
-          this.update({isSearching: false})
-        });
+        this.onSearch(snapshot).then(() => this.update({ isSearching: false }));
       },
     );
 
@@ -61,9 +57,7 @@ class SearchStore extends Store<SearchState> {
       (s) => s.remote,
       () => {
         const snapshot = this.getSnapshot();
-        this.onSearch(snapshot).then(() => {
-          this.update({isSearching: false})
-        });
+        this.onSearch(snapshot).then(() => this.update({ isSearching: false }));
       },
     );
   }
@@ -88,7 +82,7 @@ function useSearchStore(): SearchStore {
 
 function useSlice<K extends keyof SearchState>(key: K) {
   const store = useSearchStore();
-  const useSliceHook = useMemo(
+  return useMemo(
     () =>
       createHook(
         store,
@@ -96,8 +90,7 @@ function useSlice<K extends keyof SearchState>(key: K) {
         (v) => ({ [key]: v }) as Partial<SearchState>,
       ),
     [store, key],
-  );
-  return useSliceHook();
+  )();
 }
 
 export const useSearchQuery = () => useSlice("searchQuery");

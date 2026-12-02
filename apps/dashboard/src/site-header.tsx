@@ -7,11 +7,7 @@ import { Link, NavLink } from 'react-router';
 import { openDialog, useAuthSession } from '@/state/auth-store.js';
 import logo from '@/shared/assets/logo.svg?raw';
 import { Logo } from '@/shared/logo.js';
-import { Theme, useTheme } from '@/state/app-store';
 import { LinkButton } from '@/shared/linkbutton';
-
-const NEXT_THEME: Record<Theme, Theme> = { system: 'light', light: 'dark', dark: 'system' };
-const THEME_ICON: Record<Theme, 'contrast' | 'sun' | 'moon'> = { system: 'contrast', light: 'sun', dark: 'moon' };
 
 export type Place = 'jobs' | 'saved' | 'applications' | 'extension';
 
@@ -31,7 +27,6 @@ export function SiteHeader() {
         {session && <HeaderLink to="/dashboard/applications">Applications</HeaderLink>}
       </nav>
       <LinkButton href="#">Donate</LinkButton>
-      {/*{trailing}*/}
       <Account />
     </header>
   );
@@ -51,23 +46,6 @@ function HeaderLink({ to, end, children }: { to: string; end?: boolean; children
     >
       {children}
     </NavLink>
-  );
-}
-
-function ThemeButton() {
-  const [theme, setTheme] = useTheme();
-  const next = NEXT_THEME[theme];
-  return (
-    <Button
-      variant="plain"
-      icon={THEME_ICON[theme]}
-      iconOnly
-      className="max-narrow:min-h-11"
-      tooltip={`Theme: ${theme}. Switch to ${next}.`}
-      onClick={() => setTheme(next)}
-    >
-      Theme
-    </Button>
   );
 }
 
