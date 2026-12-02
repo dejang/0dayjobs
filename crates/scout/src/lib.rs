@@ -245,15 +245,3 @@ impl Scout {
         (provider, jobs)
     }
 }
-
-#[cfg(test)]
-mod test {
-    use crate::Scout;
-
-    #[tokio::test]
-    #[ignore = "hits live Common Crawl and Ashby endpoints"]
-    async fn it_works() {
-        let jobs = Scout::default().run_cycle().await;
-        println!("{jobs:?}");
-    }
-}
