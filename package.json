@@ -1,6 +1,6 @@
 {
   "name": "0dayjobs",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "description": "0dayjobs monorepo: the pane-ui React package (pnpm workspaces) alongside the scout Rust crates (Cargo workspace).",
   "scripts": {
