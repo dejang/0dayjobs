@@ -164,7 +164,8 @@ impl OAuthHandlers {
             Ok(token) => token,
             Err(error) => {
                 warn!(%error, provider = provider_name, "oauth token exchange failed");
-                return (cleared_jar, notice_redirect(provider, "failed", &flow.to)).into_response();
+                return (cleared_jar, notice_redirect(provider, "failed", &flow.to))
+                    .into_response();
             }
         };
 
@@ -172,7 +173,8 @@ impl OAuthHandlers {
             Ok(profile) => profile,
             Err(error) => {
                 warn!(%error, provider = provider_name, "oauth userinfo fetch failed");
-                return (cleared_jar, notice_redirect(provider, "failed", &flow.to)).into_response();
+                return (cleared_jar, notice_redirect(provider, "failed", &flow.to))
+                    .into_response();
             }
         };
 
@@ -181,14 +183,19 @@ impl OAuthHandlers {
                 provider = provider_name,
                 "rejected oauth sign-in with unverified email"
             );
-            return (cleared_jar, notice_redirect(provider, "unverified", &flow.to)).into_response();
+            return (
+                cleared_jar,
+                notice_redirect(provider, "unverified", &flow.to),
+            )
+                .into_response();
         }
 
         let user = match self.accounts.sign_in_with_oauth(provider, &profile).await {
             Ok(user) => user,
             Err(error) => {
                 error!(%error, provider = provider_name, "failed to persist oauth sign-in");
-                return (cleared_jar, notice_redirect(provider, "failed", &flow.to)).into_response();
+                return (cleared_jar, notice_redirect(provider, "failed", &flow.to))
+                    .into_response();
             }
         };
 
@@ -196,7 +203,8 @@ impl OAuthHandlers {
             Ok(cookie) => cookie,
             Err(error) => {
                 error!(%error, provider = provider_name, "failed to mint session cookie");
-                return (cleared_jar, notice_redirect(provider, "failed", &flow.to)).into_response();
+                return (cleared_jar, notice_redirect(provider, "failed", &flow.to))
+                    .into_response();
             }
         };
 

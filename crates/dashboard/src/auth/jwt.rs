@@ -324,10 +324,8 @@ mod tests {
         // /jobs is public now, so the rejected leg goes through a protected one.
         // It needs a session with a valid subject for auth to pass: the handler
         // itself is what rejects with BAD_REQUEST.
-        let rejected_issued = auth.session_cookie(
-            "01234567-89ab-cdef-0123-456789abcdef",
-            unix_now() - 60,
-        )?;
+        let rejected_issued =
+            auth.session_cookie("01234567-89ab-cdef-0123-456789abcdef", unix_now() - 60)?;
         let rejected = Request::builder()
             .method(Method::POST)
             .uri("/searches")
