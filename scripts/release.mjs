@@ -24,6 +24,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
+import { createInterface } from 'node:readline/promises';
 
 const USAGE = `
 Usage: pnpm release <bump | version> [options]
@@ -403,27 +404,29 @@ function parseArgs(argv) {
   return options;
 }
 
-function confirm(question) {
+async function confirm(question) {
   if (!process.stdin.isTTY) {
     fail('this is not an interactive terminal; re-run with --yes to go ahead');
   }
-  fs.writeSync(2, `${question} [y/N] `);
-  const buffer = Buffer.alloc(64);
-  let text = '';
-  while (true) {
-    const bytes = fs.readSync(0, buffer, 0, buffer.length, null);
-    if (bytes === 0) break;
-    text += buffer.subarray(0, bytes).toString('utf8');
-    if (text.includes('\n')) break;
+  const rl = createInterface({ input: process.stdin, output: process.stderr });
+  try {
+    const answer = await rl.question(`${question} [y/N] `);
+    return /^y(es)?$/i.test(answer.trim());
+  } catch (error) {
+    if (error?.code === 'ABORT_ERR' || error?.code === 'ERR_USE_AFTER_CLOSE') {
+      return false;
+    }
+    throw error;
+  } finally {
+    rl.close();
   }
-  return /^y(es)?$/i.test(text.trim());
 }
 
 /* -------------------------------------------------------------------- main -- */
 
 const state = { root: process.cwd() };
 
-function main() {
+async function main() {
   const options = parseArgs(process.argv.slice(2));
   if (options.help) {
     console.log(USAGE);
@@ -478,7 +481,12 @@ function main() {
   requireExpectedBranch(options);
   requireUpToDate(options);
 
-  if (!options.yes && !confirm(`Commit ${tag}, tag it, and ${options.push ? 'push (this deploys)' : 'tag locally'}?`)) {
+  if (
+    !options.yes &&
+    !(await confirm(
+      `Commit ${tag}, tag it, and ${options.push ? 'push (this deploys)' : 'tag locally'}?`,
+    ))
+  ) {
     fail('declined');
   }
 
@@ -661,4 +669,4 @@ function check(versions, prefix) {
   return ok;
 }
 
-main();
+await main();
