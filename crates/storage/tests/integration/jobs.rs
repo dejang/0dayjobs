@@ -131,7 +131,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn job_page_filters_by_full_text_location_date_company_and_remote() -> TestResult {
+    async fn job_page_filters_by_title_skills_location_date_company_and_remote() -> TestResult {
         test_database()?
             .run(|storage| async move {
                 let mut conn = storage.connection().await?;
@@ -148,7 +148,7 @@ mod tests {
                 let mut rust_remote = sample_job("j2", "Senior Rust Systems Engineer");
                 rust_remote.company_slug = "northwind".into();
                 rust_remote.company_name = Some("Northwind".into());
-                rust_remote.description = Some("Own low-latency ingestion services.".into());
+                rust_remote.description = Some("Trusted low-latency ingestion services.".into());
                 rust_remote.location = Some("Remote - EU".into());
                 rust_remote.is_remote = Some(true);
                 rust_remote.workplace_type = Some("Remote".into());
@@ -165,8 +165,35 @@ mod tests {
 
                 Job::upsert_many(&mut conn, &[rust_berlin, rust_remote, design_paris]).await?;
 
-                // Full-text matches both title ("Rust") and description ("Rust").
-                let fts = JobPage::load(
+                // Title query matches the exact title, case-insensitively.
+                let exact = JobPage::load(
+                    &mut conn,
+                    10,
+                    None,
+                    &JobFilter {
+                        query: Some("Backend Engineer".into()),
+                        ..JobFilter::default()
+                    },
+                )
+                .await?;
+                let ids: Vec<&str> = exact.items.iter().map(|j| j.external_id.as_str()).collect();
+                assert_eq!(ids, vec!["j1"]);
+
+                // Same, with different casing, and a keyword alone matches nothing.
+                let lower = JobPage::load(
+                    &mut conn,
+                    10,
+                    None,
+                    &JobFilter {
+                        query: Some("backend engineer".into()),
+                        ..JobFilter::default()
+                    },
+                )
+                .await?;
+                assert_eq!(lower.items.len(), 1);
+                assert_eq!(lower.items[0].external_id, "j1");
+
+                let keyword = JobPage::load(
                     &mut conn,
                     10,
                     None,
@@ -176,16 +203,70 @@ mod tests {
                     },
                 )
                 .await?;
-                let ids: Vec<&str> = fts.items.iter().map(|j| j.external_id.as_str()).collect();
-                assert_eq!(ids, vec!["j1", "j2"]);
+                assert!(keyword.items.is_empty());
 
-                // Combined keywords + location + published_after narrows accurately.
+                // Skills are matched against the description; any skill is enough.
+                let postgres = JobPage::load(
+                    &mut conn,
+                    10,
+                    None,
+                    &JobFilter {
+                        skills: vec!["postgres".into()],
+                        ..JobFilter::default()
+                    },
+                )
+                .await?;
+                let ids: Vec<&str> = postgres
+                    .items
+                    .iter()
+                    .map(|j| j.external_id.as_str())
+                    .collect();
+                assert_eq!(ids, vec!["j1"]);
+
+                // A job matches when ANY of the skills appears in its description.
+                let combined_skills = JobPage::load(
+                    &mut conn,
+                    10,
+                    None,
+                    &JobFilter {
+                        skills: vec!["postgres".into(), "figma".into()],
+                        ..JobFilter::default()
+                    },
+                )
+                .await?;
+                let combined_ids: Vec<&str> = combined_skills
+                    .items
+                    .iter()
+                    .map(|j| j.external_id.as_str())
+                    .collect();
+                assert_eq!(combined_ids, vec!["j3", "j1"]);
+
+                // Skills match whole words: `rust` must not match "trusted".
+                let whole_word = JobPage::load(
+                    &mut conn,
+                    10,
+                    None,
+                    &JobFilter {
+                        skills: vec!["rust".into()],
+                        ..JobFilter::default()
+                    },
+                )
+                .await?;
+                let whole_word_ids: Vec<&str> = whole_word
+                    .items
+                    .iter()
+                    .map(|j| j.external_id.as_str())
+                    .collect();
+                assert_eq!(whole_word_ids, vec!["j1"]);
+
+                // Exact title + skills + location + published_after narrows accurately.
                 let combined = JobPage::load(
                     &mut conn,
                     10,
                     None,
                     &JobFilter {
-                        query: Some("postgres".into()),
+                        query: Some("Backend Engineer".into()),
+                        skills: vec!["postgres".into()],
                         location: Some("berlin".into()),
                         published_after: Some(now - TimeDelta::hours(24)),
                         ..JobFilter::default()

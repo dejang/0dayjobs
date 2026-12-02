@@ -1,14 +1,18 @@
 import { cx } from "pane-ui/cx";
 import { Button } from "pane-ui/atoms/button";
 import { Icon } from "pane-ui/atoms/icon";
-import { type ReactElement} from "react";
+import { type ReactElement } from "react";
+import { useState } from "react";
 import {
   DatePostedMapping,
+  normalizeSkill,
+  normalizeSkills,
   useDatePosted,
   useIsSearching,
   useRemote,
   useSearchPlace,
   useSearchQuery,
+  useSkills,
 } from "./state";
 import { MenuButton } from "pane-ui/organisms/menu";
 
@@ -45,7 +49,8 @@ export function SearchBar() {
           Find a job
         </Button>
       </fieldset>
-      <fieldset className="flex gap-3">
+      <fieldset className="flex flex-wrap items-center gap-3">
+        <SkillsField />
         <DatePostedDropdown />
         <RemoteCheck />
       </fieldset>
@@ -66,11 +71,11 @@ function SearchQueryField(): ReactElement {
         size={18}
         className="flex-none text-label-secondary"
       />
-      <span className="sr-only">What</span>
+      <span className="sr-only">Job title</span>
       <input
         value={searchQuery}
         type="text"
-        placeholder="Job title or keyword"
+        placeholder="Job title"
         autoComplete="off"
         className="flex-1 min-w-0 h-full p-0 border-0 outline-none bg-transparent text-label caret-accent-text type-display-band placeholder:text-label-secondary placeholder:opacity-100 placeholder:overflow-ellipsis"
         onChange={(ev) => {
@@ -106,6 +111,63 @@ function SearchPlaceField(): ReactElement {
         }}
       />
     </label>
+  );
+}
+
+function SkillsField(): ReactElement {
+  const [skills, setSkills] = useSkills();
+  const [draft, setDraft] = useState("");
+
+  const addDraft = () => {
+    const skill = normalizeSkill(draft);
+    if (!skill) return;
+    if (!skills.some((existing) => existing.toLowerCase() === skill.toLowerCase())) {
+      setSkills(normalizeSkills([...skills, skill]));
+    }
+    setDraft("");
+  };
+
+  const removeSkill = (skill: string) => {
+    setSkills(skills.filter((existing) => existing !== skill));
+  };
+
+  return (
+    <div
+      role="group"
+      aria-label="Skills"
+      className="flex flex-1 basis-0 min-w-0 flex-wrap items-center gap-1.5 rounded-lg border border-border-control bg-surface-content px-2.5 py-1.5 transition-[border-color,box-shadow] focus-within:border-accent-text focus-within:shadow-(--elevation-focus) motion-reduce:transition-none max-narrow:basis-full"
+    >
+      {skills.map((skill) => (
+        <button
+          key={skill}
+          type="button"
+          onClick={() => removeSkill(skill)}
+          aria-label={`Remove ${skill}`}
+          title={`Remove ${skill}`}
+          className="inline-flex h-7 items-center gap-1 rounded-full bg-accent-soft px-2.5 font-medium text-accent-text type-callout whitespace-nowrap focus-visible:outline-none focus-visible:shadow-(--elevation-focus) hover:opacity-90 transition-opacity motion-reduce:transition-none"
+        >
+          {skill}
+          <Icon name="close" size={12} className="-mr-1" />
+        </button>
+      ))}
+      <input
+        value={draft}
+        type="text"
+        placeholder={skills.length === 0 ? "Add a skill, press Enter" : "Add skill"}
+        autoComplete="off"
+        aria-label="Add a skill"
+        className="h-7 min-w-20 flex-1 border-0 bg-transparent p-0 outline-none text-label type-callout placeholder:text-label-secondary"
+        onChange={(ev) => setDraft(ev.currentTarget.value)}
+        onKeyDown={(ev) => {
+          if ((ev.key === "Enter" || ev.key === ",") && draft.trim()) {
+            ev.preventDefault();
+            addDraft();
+          } else if (ev.key === "Backspace" && draft === "" && skills.length > 0) {
+            setSkills(skills.slice(0, -1));
+          }
+        }}
+      />
+    </div>
   );
 }
 

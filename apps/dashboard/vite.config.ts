@@ -15,13 +15,14 @@ export default defineConfig({
   server: {
     port: 5174,
     proxy: {
-      '/api/auth': { target: 'http://127.0.0.1:3000', changeOrigin: false },
-      '/api/me': { target: 'http://127.0.0.1:3000', changeOrigin: false },
-      // Only the exact API routes should proxy. '/jobs' as a bare prefix would
-      // also match the source page at /jobs/index.tsx, which Vite must serve itself.
-      '/api/jobs(\\?.*)?$': { target: 'http://127.0.0.1:3000', changeOrigin: false },
-      '/api/jobs/stats(\\?.*)?$': { target: 'http://127.0.0.1:3000', changeOrigin: false },
-      '/api/searches': { target: 'http://127.0.0.1:3000', changeOrigin: false },
+      // The frontend calls /api/*, the backend serves the same routes at the
+      // root. Strip the /api prefix, like the Worker does in production.
+      // The '/api' prefix deliberately leaves the /jobs page itself alone.
+      '/api': {
+        target: 'http://127.0.0.1:3000',
+        changeOrigin: false,
+        rewrite: (requestPath) => requestPath.replace(/^\/api/, ''),
+      },
     },
   },
   preview: { port: 5175 },

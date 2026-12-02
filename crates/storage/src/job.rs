@@ -66,12 +66,34 @@ pub struct JobCursor {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct JobFilter {
+    /// Exact job title (case-insensitive equality). Matches no other fields.
     pub query: Option<String>,
     pub location: Option<String>,
     pub company_slug: Option<String>,
     pub provider: Option<String>,
     pub remote_only: bool,
     pub published_after: Option<DateTime<Utc>>,
+    /// Skills to match against the description; a job matches when at least one appears.
+    pub skills: Vec<String>,
+}
+
+/// Escapes `\`, `%` and `_` so `raw` can be used inside an ILIKE pattern.
+fn escape_like_pattern(raw: &str) -> String {
+    raw.replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_")
+}
+
+/// Escapes regex metacharacters so a skill is matched literally.
+fn escape_regex(raw: &str) -> String {
+    let mut out = String::new();
+    for ch in raw.chars() {
+        if "\\.^$*+?()[]{}|".contains(ch) {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+    out
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -159,7 +181,8 @@ impl JobPage {
             has_cursor = after.is_some(),
             has_query = filter.query.is_some(),
             has_location = filter.location.is_some(),
-            remote_only = filter.remote_only
+            remote_only = filter.remote_only,
+            skills = filter.skills.len()
         )
     )]
     pub async fn load(
@@ -184,8 +207,39 @@ impl JobPage {
             .filter(|s| !s.is_empty())
         {
             query = query.filter(
-                sql::<Bool>("search_vector @@ websearch_to_tsquery('english', ")
+                sql::<Bool>("lower(title) = lower(")
                     .bind::<Text, _>(search)
+                    .sql(")"),
+            );
+        }
+
+        let skills: Vec<String> = {
+            let mut seen = std::collections::HashSet::new();
+            let mut out = Vec::new();
+            for skill in filter
+                .skills
+                .iter()
+                .map(|skill| skill.trim())
+                .filter(|skill| !skill.is_empty())
+            {
+                if seen.insert(skill.to_lowercase()) {
+                    out.push(skill.to_owned());
+                }
+            }
+            out
+        };
+
+        if !skills.is_empty() {
+            // Match whole words only, so `rust` does not match `trusted`. The
+            // boundaries are Unicode word chars, then the skill, then a boundary.
+            let pattern = skills
+                .iter()
+                .map(|skill| format!("([^[:alnum:]_]|^){}([^[:alnum:]_]|$)", escape_regex(skill)))
+                .collect::<Vec<_>>()
+                .join("|");
+            query = query.filter(
+                sql::<Bool>("(description ~* ")
+                    .bind::<Text, _>(pattern)
                     .sql(")"),
             );
         }
@@ -196,11 +250,7 @@ impl JobPage {
             .map(str::trim)
             .filter(|s| !s.is_empty())
         {
-            let escaped = location
-                .replace('\\', "\\\\")
-                .replace('%', "\\%")
-                .replace('_', "\\_");
-            let pattern = format!("%{escaped}%");
+            let pattern = format!("%{}%", escape_like_pattern(location));
             query = query.filter(
                 jobs::location
                     .ilike(pattern.clone())

@@ -22,6 +22,8 @@ pub(crate) struct JobsQuery {
     pub(crate) remote: Option<bool>,
     pub(crate) published_within_hours: Option<i64>,
     pub(crate) published_after: Option<String>,
+    /// Comma-separated skill names; a job matches when at least one appears in the description.
+    pub(crate) skills: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -226,6 +228,17 @@ impl JobsHandlers {
             provider: query.provider,
             remote_only: query.remote.unwrap_or(false),
             published_after,
+            skills: query
+                .skills
+                .as_deref()
+                .map(|raw| {
+                    raw.split(',')
+                        .map(str::trim)
+                        .filter(|skill| !skill.is_empty())
+                        .map(ToOwned::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default(),
         };
 
         let mut conn = match self.storage.connection().await {

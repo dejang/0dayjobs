@@ -199,7 +199,8 @@ class JobResultsStore extends Store<JobResultsState> {
         credentials: "include",
         signal: AbortSignal.timeout(5000),
       });
-      if (!response.ok) {
+      const contentType = response.headers.get("content-type") ?? "";
+      if (!response.ok || !contentType.includes("application/json")) {
         this.update({ status: Status.Error });
         return Promise.reject(
           new Error(`Error loading jobs: ${response.status}`),

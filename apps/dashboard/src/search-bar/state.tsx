@@ -11,6 +11,7 @@ export const DatePostedMapping = new Map<number, string>([
 export interface SearchState {
   searchQuery: string;
   place: string;
+  skills: string[];
   datePosted: number;
   remote: boolean;
   isSearching: boolean;
@@ -21,6 +22,7 @@ export type OnSearch = (searchParams: SearchState) => Promise<void>;
 const inialState: SearchState = {
   searchQuery: "",
   place: "",
+  skills: [],
   datePosted: 0,
   remote: false,
   isSearching: false,
@@ -55,6 +57,14 @@ class SearchStore extends Store<SearchState> {
 
     this.subscribeWithSelector(
       (s) => s.remote,
+      () => {
+        const snapshot = this.getSnapshot();
+        this.onSearch(snapshot).then(() => this.update({ isSearching: false }));
+      },
+    );
+
+    this.subscribeWithSelector(
+      (s) => s.skills,
       () => {
         const snapshot = this.getSnapshot();
         this.onSearch(snapshot).then(() => this.update({ isSearching: false }));
@@ -97,13 +107,35 @@ export const useSearchQuery = () => useSlice("searchQuery");
 export const useSearchPlace = () => useSlice("place");
 export const useDatePosted = () => useSlice("datePosted");
 export const useRemote = () => useSlice("remote");
+export const useSkills = () => useSlice("skills");
 export const useIsSearching = () => useSlice("isSearching");
+
+/** Normalizes a typed skill: strips stray commas, collapses whitespace. */
+export function normalizeSkill(skill: string): string {
+  return skill.replace(/,/g, " ").trim().replace(/\s+/g, " ");
+}
+
+/** Dedupes skills case-insensitively, keeping the first spelling. */
+export function normalizeSkills(skills: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const skill of skills) {
+    const normalized = normalizeSkill(skill);
+    if (!normalized) continue;
+    const key = normalized.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(normalized);
+  }
+  return out;
+}
 
 export function deserialize(params: URLSearchParams): SearchState {
   const hours = Number(params.get("published_within_hours"));
   return {
     searchQuery: params.get("q") || inialState.searchQuery,
     place: params.get("location") || inialState.place,
+    skills: normalizeSkills((params.get("skills") ?? "").split(",")),
     datePosted: DatePostedMapping.has(hours) ? hours : inialState.datePosted,
     remote: params.get("remote") === "true",
     isSearching: false,
@@ -112,10 +144,9 @@ export function deserialize(params: URLSearchParams): SearchState {
 
 export function serialize(state: SearchState): string {
   const urlParams = new URLSearchParams();
-  let { searchQuery, place, datePosted, remote } = state;
-
-  searchQuery = searchQuery.trim();
-  place = place.trim();
+  const searchQuery = state.searchQuery.trim();
+  const place = state.place.trim();
+  const skills = normalizeSkills(state.skills);
 
   if (searchQuery) {
     urlParams.append("q", searchQuery);
@@ -125,10 +156,14 @@ export function serialize(state: SearchState): string {
     urlParams.append("location", place);
   }
 
-  urlParams.append("remote", `${remote}`);
+  if (skills.length > 0) {
+    urlParams.append("skills", skills.join(","));
+  }
 
-  if (datePosted > 0) {
-    urlParams.append("published_within_hours", `${datePosted}`);
+  urlParams.append("remote", `${state.remote}`);
+
+  if (state.datePosted > 0) {
+    urlParams.append("published_within_hours", `${state.datePosted}`);
   }
 
   return urlParams.toString();
