@@ -66,6 +66,7 @@ describe("job search", () => {
   let container: HTMLDivElement;
   let root: Root;
   let fetchMock: ReturnType<typeof vi.fn<Fetch>>;
+  let holdRemoteResponses: Array<() => void> | null;
 
   const urlAt = (i: number): URL => {
     const call = fetchMock.mock.calls[i];
@@ -96,9 +97,10 @@ describe("job search", () => {
   beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     fetchMock = vi.fn<Fetch>();
+    holdRemoteResponses = null;
     vi.stubGlobal("fetch", fetchMock);
     // Faithful to the backend: page 1+ is reached only via a cursor.
-    fetchMock.mockImplementation(async (input) => {
+    fetchMock.mockImplementation(async (input, init) => {
       const u = new URL(String(input), "http://localhost/jobs");
       const remote = u.searchParams.get("remote") === "true";
       const cursor = u.searchParams.get("cursor");
@@ -107,7 +109,26 @@ describe("job search", () => {
         if (cursor === "cursor-page-2") return listResponse([apiJob("2", "Local Job B")], "cursor-page-3");
         throw new Error(`unexpected cursor ${cursor}`);
       }
-      if (cursor === null) return listResponse([apiJob("3", "Remote Job A")], "cursor-page-2");
+      const held = holdRemoteResponses;
+      if (cursor === null) {
+        if (held !== null) {
+          return new Promise<Response>((resolve, reject) => {
+            const signal = init?.signal ?? null;
+            const abort = () =>
+              reject(new DOMException("The operation was aborted.", "AbortError"));
+            if (signal?.aborted === true) {
+              abort();
+              return;
+            }
+            signal?.addEventListener("abort", abort, { once: true });
+            held.push(() => {
+              signal?.removeEventListener("abort", abort);
+              resolve(listResponse([apiJob("3", "Remote Job A")], "cursor-page-2"));
+            });
+          });
+        }
+        return listResponse([apiJob("3", "Remote Job A")], "cursor-page-2");
+      }
       // Any other cursor is a stale one from the previous search: the backend
       // resumes wherever that points and the list starts mid-stream.
       return listResponse([apiJob("4", "Head of Brand")], null);
@@ -158,6 +179,40 @@ describe("job search", () => {
     expect(urlAt(2).searchParams.get("remote")).toBe("true");
     expect(urlAt(2).searchParams.get("cursor")).toBe(null);
     expect(titles()).toEqual(["Remote Job A"]);
+    expect(page()).toBe("0");
+  });
+
+  it("ignores a late response that arrives after a newer search", async () => {
+    holdRemoteResponses = [];
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <JobListProvider>
+            <SearchBar />
+            <Probe />
+          </JobListProvider>
+        </MemoryRouter>,
+      );
+    });
+
+    expect(titles()).toEqual(["Local Job A"]);
+
+    await click("button[aria-pressed]");
+    expect(urlAt(1).searchParams.get("remote")).toBe("true");
+
+    await click("button[aria-pressed]");
+    expect(urlAt(2).searchParams.get("remote")).toBe("false");
+    expect(titles()).toEqual(["Local Job A"]);
+
+    const lateResponse = holdRemoteResponses.shift();
+    if (lateResponse === undefined) {
+      throw new Error("no remote response was held back");
+    }
+    await act(async () => lateResponse());
+
+    expect(container.querySelector('[data-testid="status"]')).toBe(null);
+    expect(titles()).toEqual(["Local Job A"]);
     expect(page()).toBe("0");
   });
 });

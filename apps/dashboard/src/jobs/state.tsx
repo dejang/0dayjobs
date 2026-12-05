@@ -173,6 +173,7 @@ interface JobResultsState {
 
 class JobResultsStore extends Store<JobResultsState> {
   private searchState: SearchState | undefined;
+  private inFlight: AbortController | null = null;
   constructor(initialState: JobResultsState) {
     super(initialState);
   }
@@ -184,6 +185,9 @@ class JobResultsStore extends Store<JobResultsState> {
   }
 
   async fetchJobsList(state?: SearchState): Promise<Job[]> {
+    this.inFlight?.abort();
+    const controller = new AbortController();
+    this.inFlight = controller;
     this.update({ status: Status.Loading });
     const snapshot = this.getSnapshot();
     // save a snapshot of the previous search criteria in case we need to redo the search
@@ -205,7 +209,7 @@ class JobResultsStore extends Store<JobResultsState> {
 
       const response = await fetch(url, {
         credentials: "include",
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
       });
       const contentType = response.headers.get("content-type") ?? "";
       if (!response.ok || !contentType.includes("application/json")) {
@@ -229,6 +233,9 @@ class JobResultsStore extends Store<JobResultsState> {
       });
       return jobs;
     } catch (e) {
+      if (controller.signal.aborted) {
+        return Promise.reject(e);
+      }
       this.update({ status: Status.Error });
       return Promise.reject(e);
     }
