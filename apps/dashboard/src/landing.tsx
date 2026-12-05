@@ -19,6 +19,7 @@ export function Landing() {
       </a>
       <main>
         <section
+          id="work"
           className="grid gap-12 pt-[clamp(3rem,12vh,8rem)] pb-[clamp(4rem,14vh,9rem)] max-wide:gap-9"
           aria-labelledby="headline"
         >

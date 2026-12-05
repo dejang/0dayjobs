@@ -7,7 +7,6 @@ import { Link, NavLink } from 'react-router';
 import { openDialog, useAuthSession } from '@/state/auth-store.js';
 import logo from '@/shared/assets/logo.svg?raw';
 import { Logo } from '@/shared/logo.js';
-import { LinkButton } from '@/shared/linkbutton';
 
 export type Place = 'jobs' | 'saved' | 'applications' | 'extension';
 
@@ -22,11 +21,9 @@ export function SiteHeader() {
         className="flex gap-6 mr-auto whitespace-nowrap max-wide:order-3 max-wide:w-full max-wide:mr-0 max-wide:overflow-x-auto"
         aria-label="Main"
       >
-        <HeaderLink to="/dashbaord/extension">Chrome extension</HeaderLink>
         {session && <HeaderLink to="/dashboard/saved">Saved searches</HeaderLink>}
         {session && <HeaderLink to="/dashboard/applications">Applications</HeaderLink>}
       </nav>
-      <LinkButton href="#">Donate</LinkButton>
       <Account />
     </header>
   );
