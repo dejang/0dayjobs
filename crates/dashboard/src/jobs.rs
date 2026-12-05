@@ -85,6 +85,7 @@ impl From<Job> for JobResponse {
 struct JobsPageResponse {
     items: Vec<JobResponse>,
     next_cursor: Option<String>,
+    total_count: i64,
 }
 
 #[derive(Serialize)]
@@ -276,7 +277,11 @@ impl JobsHandlers {
 
         (
             StatusCode::OK,
-            Json(JobsPageResponse { items, next_cursor }),
+            Json(JobsPageResponse {
+                items,
+                next_cursor,
+                total_count: page.total_count,
+            }),
         )
             .into_response()
     }

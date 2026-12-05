@@ -100,6 +100,7 @@ mod tests {
 
                 let page1 = JobPage::load(&mut conn, 2, None, &filter).await?;
                 assert_eq!(page1.items.len(), 2);
+                assert_eq!(page1.total_count, 5);
                 assert_eq!(page1.items[0].external_id, "newest");
                 assert_eq!(page1.items[1].external_id, "recent");
                 let cursor1 = page1.next_cursor.ok_or("expected next_cursor on page 1")?;
@@ -119,6 +120,7 @@ mod tests {
 
                 let page3 = JobPage::load(&mut conn, 2, Some(cursor2), &filter).await?;
                 assert_eq!(page3.items.len(), 1);
+                assert_eq!(page3.total_count, 6);
                 assert_eq!(page3.items[0].external_id, "oldest");
                 assert_eq!(page3.next_cursor, None);
 

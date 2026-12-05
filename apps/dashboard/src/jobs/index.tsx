@@ -9,7 +9,7 @@ import {
   useSelectedJob,
   type Job,
   JobListProvider,
-  useTotalCount,
+  usePaginationDisplayLabel,
   usePagination,
   useMoreResults,
 } from "./state";
@@ -34,7 +34,7 @@ export function Jobs() {
 function onSave() {}
 
 function ResultsHeader() {
-  const totalCount = useTotalCount();
+  const label = usePaginationDisplayLabel();
   const [authSession] = useAuthSession();
 
   const savedMatch = false;
@@ -46,11 +46,7 @@ function ResultsHeader() {
         className="m-0 type-display-band text-label-secondary tabular-nums"
         aria-live="polite"
       >
-        {totalCount === null
-          ? " "
-          : totalCount === 1
-            ? "1 job"
-            : `${totalCount.toLocaleString("en")} jobs`}
+        {label}
       </p>
       {authSession ? (
         <Button icon={savedMatch ? "check" : "bookmark"} onClick={onSave}>

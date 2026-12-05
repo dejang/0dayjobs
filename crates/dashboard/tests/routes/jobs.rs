@@ -100,6 +100,7 @@ async fn jobs_route_requires_auth_paginates_filters_and_serves_stats() -> TestRe
             assert_eq!(status, StatusCode::OK);
             let items1 = page1["items"].as_array().ok_or("items not array")?;
             assert_eq!(items1.len(), 2);
+            assert_eq!(page1["total_count"], 3);
             assert_eq!(items1[0]["title"], "Staff Systems Engineer");
             assert_eq!(items1[1]["title"], "Frontend Engineer");
             let next_cursor = page1["next_cursor"]
@@ -119,6 +120,7 @@ async fn jobs_route_requires_auth_paginates_filters_and_serves_stats() -> TestRe
             assert_eq!(items2.len(), 1);
             assert_eq!(items2[0]["title"], "Oldest Rust Role");
             assert!(page2["next_cursor"].is_null());
+            assert_eq!(page2["total_count"], 3);
 
             let (status, rust_jobs) = request_api(
                 &app,

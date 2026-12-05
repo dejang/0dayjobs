@@ -101,6 +101,7 @@ fn escape_regex(raw: &str) -> String {
 pub struct JobPage {
     pub items: Vec<Job>,
     pub next_cursor: Option<JobCursor>,
+    pub total_count: i64,
 }
 
 impl Job {
@@ -196,10 +197,11 @@ impl JobPage {
             return Ok(Self {
                 items: Vec::new(),
                 next_cursor: None,
+                total_count: 0,
             });
         }
 
-        let mut query = jobs::table.into_boxed::<Pg>();
+        let mut query = jobs::table.into_boxed_clone::<Pg>();
 
         if let Some(search) = filter
             .query
@@ -288,6 +290,8 @@ impl JobPage {
             query = query.filter(sort_at.ge(published_after));
         }
 
+        let total_count = query.clone().count().get_result::<i64>(connection).await?;
+
         if let Some(cursor) = after {
             let sort_at = coalesce(jobs::published_at, jobs::created_at);
             query = query.filter(
@@ -318,6 +322,6 @@ impl JobPage {
             None
         };
 
-        Ok(Self { items, next_cursor })
+        Ok(Self { items, next_cursor, total_count })
     }
 }

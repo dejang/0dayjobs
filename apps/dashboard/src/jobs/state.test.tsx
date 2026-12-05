@@ -3,7 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SearchBar } from "@/search-bar";
-import { JobListProvider, Status, useJobResults, usePagination, useRequestStatus, useSelectedJob } from "./state";
+import { JobListProvider, Status, useJobResults, usePagination, usePaginationDisplayLabel, useRequestStatus, useSelectedJob } from "./state";
 
 type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
@@ -28,9 +28,9 @@ function apiJob(id: string, title: string) {
   };
 }
 
-function listResponse(jobs: unknown[], nextCursor: string | null) {
+function listResponse(jobs: unknown[], nextCursor: string | null, totalCount: number = jobs.length) {
   return new Response(
-    JSON.stringify({ items: jobs, next_cursor: nextCursor }),
+    JSON.stringify({ items: jobs, next_cursor: nextCursor, total_count: totalCount }),
     { status: 200, headers: { "content-type": "application/json" } },
   );
 }
@@ -44,6 +44,7 @@ function Probe(): ReactElement {
   const jobs = useJobResults();
   const [page, setPage] = usePagination();
   const [selected, setSelected] = useSelectedJob();
+  const label = usePaginationDisplayLabel();
 
   if (status === Status.Loading) return <p data-testid="status">Loading</p>;
   if (status === Status.Error) return <p data-testid="status">Error</p>;
@@ -51,6 +52,7 @@ function Probe(): ReactElement {
   return (
     <div>
       <p data-testid="page">{page}</p>
+      <p data-testid="label">{label}</p>
       <p data-testid="selected">{selected === null ? "none" : String(selected)}</p>
       <ul data-testid="titles">
         {jobs.map((job) => (
@@ -87,6 +89,9 @@ describe("job search", () => {
   const page = (): string =>
     container.querySelector('[data-testid="page"]')?.textContent ?? "";
 
+  const label = (): string =>
+    container.querySelector('[data-testid="label"]')?.textContent ?? "";
+
   const selected = (): string =>
     container.querySelector('[data-testid="selected"]')?.textContent ?? "";
 
@@ -113,8 +118,8 @@ describe("job search", () => {
       const remote = u.searchParams.get("remote") === "true";
       const cursor = u.searchParams.get("cursor");
       if (!remote) {
-        if (cursor === null) return listResponse([apiJob("1", "Local Job A")], "cursor-page-2");
-        if (cursor === "cursor-page-2") return listResponse([apiJob("2", "Local Job B")], "cursor-page-3");
+        if (cursor === null) return listResponse([apiJob("1", "Local Job A")], "cursor-page-2", 2);
+        if (cursor === "cursor-page-2") return listResponse([apiJob("2", "Local Job B")], "cursor-page-3", 2);
         throw new Error(`unexpected cursor ${cursor}`);
       }
       const held = holdRemoteResponses;
@@ -194,14 +199,17 @@ describe("job search", () => {
     // The first search hits the API without a cursor.
     expect(urlAt(0).searchParams.get("remote")).toBe("false");
     expect(urlAt(0).searchParams.get("cursor")).toBe(null);
+    expect(urlAt(0).searchParams.get("limit")).toBe("25");
     expect(titles()).toEqual(["Local Job A"]);
     expect(page()).toBe("0");
+    expect(label()).toBe("1 of 2 jobs");
 
     // Paginate forward, the way the pagination controls do.
     await click('[data-testid="next"]');
     expect(urlAt(1).searchParams.get("cursor")).toBe("cursor-page-2");
     expect(titles()).toEqual(["Local Job B"]);
     expect(page()).toBe("1");
+    expect(label()).toBe("2 of 2 jobs");
 
     // Toggling "Remote" starts a new search: it must not resume from the cursor
     // left over by the previous search — the list starts at the first remote job.

@@ -46,6 +46,7 @@ interface JobListResponse {
   items: JobResponse[];
   /** Opaque cursor for the next page, or null when this is the last page. */
   next_cursor: string | null;
+  total_count: number;
 }
 
 export interface Job {
@@ -169,6 +170,8 @@ interface JobResultsState {
   cursor: Array<string | null>;
   page: number;
   hasNext: boolean;
+  totalCount: number;
+  pageSize: number;
 }
 
 class JobResultsStore extends Store<JobResultsState> {
@@ -197,6 +200,7 @@ class JobResultsStore extends Store<JobResultsState> {
 
     try {
       const params = new URLSearchParams(this.searchState ? serialize(this.searchState) : "");
+      params.set("limit", String(snapshot.pageSize));
       const lastCursor = cursor[cursor.length - 1] ?? null;
       if (lastCursor !== null) {
         params.set("cursor", lastCursor);
@@ -226,6 +230,7 @@ class JobResultsStore extends Store<JobResultsState> {
         cursor: [...cursor, list.next_cursor],
         hasNext: list.next_cursor !== null,
         page,
+        totalCount: list.total_count,
       });
       return jobs;
     } catch (e) {
@@ -245,6 +250,8 @@ const jobResultsStore = new JobResultsStore({
   cursor: [null],
   page: 0,
   hasNext: false,
+  totalCount: 0,
+  pageSize: 25,
 });
 
 const fetchOnMount = (node: HTMLDivElement | null) => {
@@ -284,7 +291,12 @@ export const useSelectedJob = createHook(
   (v: number | null) => ({ selectedJob: v }),
 );
 
-export const useTotalCount = createSelectorHook(jobResultsStore, (s) => s.jobs.length);
+export const usePaginationDisplayLabel = createSelectorHook(jobResultsStore, (s) => {
+  const seen = Math.min(s.page * s.pageSize + s.jobs.length, s.totalCount);
+  return `${seen.toLocaleString("en")} of ${s.totalCount.toLocaleString("en")} ${
+    s.totalCount === 1 ? "job" : "jobs"
+  }`;
+});
 
 const usePage = createSelectorHook(jobResultsStore, (s) => s.page);
 
