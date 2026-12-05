@@ -1,5 +1,6 @@
 import { LogInPopover } from "@/log-in/log-in-popover";
 import { SearchBar } from "@/search-bar";
+import { useIsMobile } from "@/shared/use-is-mobile";
 import { useAuthSession } from "@/state/auth-store";
 import {
   Status,
@@ -74,9 +75,12 @@ function JobsInternal() {
   const [selectedJobIndex, setSelectedJobIndex] = useSelectedJob();
   const [page, setPage] = usePagination();
   const hasMore = useMoreResults();
+  const isMobile = useIsMobile();
 
+  const effectiveIndex =
+    selectedJobIndex ?? (isMobile || results.length === 0 ? null : 0);
   const selectedJob =
-    selectedJobIndex !== null ? (results[selectedJobIndex] ?? null) : null;
+    effectiveIndex !== null ? (results[effectiveIndex] ?? null) : null;
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
@@ -164,7 +168,6 @@ function JobsInternal() {
             key={selectedJob.id}
             className={cx(
               "min-h-0 p-8 rounded-lg bg-surface-content shadow-(--elevation-card) split:overflow-y-auto [scrollbar-width:thin] overscroll-contain max-split:fixed max-split:inset-0 max-split:z-(--z-index-dialog) max-split:overflow-y-auto max-split:px-(--edge) max-split:pt-0 max-split:rounded-none max-split:shadow-none",
-              // !explicit && 'max-split:hidden',
             )}
             aria-label="Listing"
           >

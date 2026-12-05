@@ -3,7 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SearchBar } from "@/search-bar";
-import { JobListProvider, Status, useJobResults, usePagination, useRequestStatus } from "./state";
+import { JobListProvider, Status, useJobResults, usePagination, useRequestStatus, useSelectedJob } from "./state";
 
 type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
@@ -43,6 +43,7 @@ function Probe(): ReactElement {
   const status = useRequestStatus();
   const jobs = useJobResults();
   const [page, setPage] = usePagination();
+  const [selected, setSelected] = useSelectedJob();
 
   if (status === Status.Loading) return <p data-testid="status">Loading</p>;
   if (status === Status.Error) return <p data-testid="status">Error</p>;
@@ -50,6 +51,7 @@ function Probe(): ReactElement {
   return (
     <div>
       <p data-testid="page">{page}</p>
+      <p data-testid="selected">{selected === null ? "none" : String(selected)}</p>
       <ul data-testid="titles">
         {jobs.map((job) => (
           <li key={job.id}>{job.title}</li>
@@ -57,6 +59,9 @@ function Probe(): ReactElement {
       </ul>
       <button type="button" data-testid="next" onClick={() => setPage(page + 1)}>
         Next
+      </button>
+      <button type="button" data-testid="select" onClick={() => setSelected(0)}>
+        Select first
       </button>
     </div>
   );
@@ -81,6 +86,9 @@ describe("job search", () => {
 
   const page = (): string =>
     container.querySelector('[data-testid="page"]')?.textContent ?? "";
+
+  const selected = (): string =>
+    container.querySelector('[data-testid="selected"]')?.textContent ?? "";
 
   /** Clicks a rendered control the way a user would. */
   const click = async (selector: string) => {
@@ -144,6 +152,31 @@ describe("job search", () => {
     container.remove();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it("never selects a job on its own, even after a search or page change", async () => {
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <JobListProvider>
+            <SearchBar />
+            <Probe />
+          </JobListProvider>
+        </MemoryRouter>,
+      );
+    });
+
+    expect(selected()).toBe("none");
+
+    await click('[data-testid="select"]');
+    expect(selected()).toBe("0");
+
+    await click('[data-testid="next"]');
+    expect(selected()).toBe("none");
+
+    expect(remoteToggle()).toBe("Remote");
+    await click("button[aria-pressed]");
+    expect(selected()).toBe("none");
   });
 
   it("restarts a new search at the first page instead of resuming the old cursor", async () => {

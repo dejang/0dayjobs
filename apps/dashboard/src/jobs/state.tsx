@@ -174,9 +174,6 @@ interface JobResultsState {
 class JobResultsStore extends Store<JobResultsState> {
   private searchState: SearchState | undefined;
   private inFlight: AbortController | null = null;
-  constructor(initialState: JobResultsState) {
-    super(initialState);
-  }
 
   goToPage(page: number) {
     const { cursor } = this.getSnapshot();
@@ -222,10 +219,9 @@ class JobResultsStore extends Store<JobResultsState> {
       const list = (await response.json()) as JobListResponse;
 
       const jobs = list.items.map((job) => parseJobForDisplay(job));
-      const selectedJob = jobs.length > 0 ? 0 : null;
       this.update({
         status: Status.Idle,
-        selectedJob,
+        selectedJob: null,
         jobs,
         cursor: [...cursor, list.next_cursor],
         hasNext: list.next_cursor !== null,
