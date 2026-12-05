@@ -1,6 +1,6 @@
 {
   "name": "pane-ui",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Pane: a calm, macOS-inspired React UI kit built on Base UI and organised by atomic design.",
   "private": true,
   "license": "AGPL-3.0-only",
