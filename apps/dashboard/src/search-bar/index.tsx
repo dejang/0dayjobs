@@ -35,7 +35,7 @@ export function SearchBar() {
       }}
       className="flex-none flex flex-col gap-2 w-full"
     >
-      <fieldset className="flex items-center h-14 p-1.5 rounded-md border border-border-control bg-surface-content transition-[border-color,box-shadow] focus-within:border-accent-text focus-within:shadow-(--elevation-focus) motion-reduce:transition-none max-narrow:flex-col max-narrow:items-stretch max-narrow:gap-2 max-narrow:h-auto max-narrow:p-0 max-narrow:border-0 max-narrow:bg-transparent max-narrow:focus-within:shadow-none">
+      <div role="group" className="flex items-center h-14 p-1.5 rounded-md border border-border-control bg-surface-content transition-[border-color,box-shadow] focus-within:border-accent-text focus-within:shadow-(--elevation-focus) motion-reduce:transition-none max-narrow:flex-col max-narrow:items-stretch max-narrow:gap-2 max-narrow:h-auto max-narrow:p-0 max-narrow:border-0 max-narrow:bg-transparent max-narrow:focus-within:shadow-none">
         <SearchQueryField />
         <SearchPlaceField />
 
@@ -48,7 +48,7 @@ export function SearchBar() {
         >
           Find a job
         </Button>
-      </fieldset>
+      </div>
       <fieldset className="flex flex-wrap items-center gap-3">
         <SkillsField />
         <DatePostedDropdown />
