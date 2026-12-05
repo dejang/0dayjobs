@@ -1,0 +1,163 @@
+import { act, type ReactElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SearchBar } from "@/search-bar";
+import { JobListProvider, Status, useJobResults, usePagination, useRequestStatus } from "./state";
+
+type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+
+/** Builds a minimal job as sent by the API. */
+function apiJob(id: string, title: string) {
+  return {
+    id,
+    provider: "greenhouse",
+    company_slug: "acme",
+    company_name: "Acme",
+    title,
+    location: "Berlin",
+    is_remote: true,
+    workplace_type: "remote",
+    department: null,
+    published_at: "2024-05-01T00:00:00Z",
+    updated_at: "2024-05-01T00:00:00Z",
+    url: `https://acme.example.com/jobs/${id}`,
+    apply_url: null,
+    description: null,
+    created_at: "2024-05-01T00:00:00Z",
+  };
+}
+
+function listResponse(jobs: unknown[], nextCursor: string | null) {
+  return new Response(
+    JSON.stringify({ items: jobs, next_cursor: nextCursor }),
+    { status: 200, headers: { "content-type": "application/json" } },
+  );
+}
+
+/**
+ * Reads the jobs store through its public hooks only. It exists so the test can
+ * see what a user sees: the rendered list and the pagination the UI offers.
+ */
+function Probe(): ReactElement {
+  const status = useRequestStatus();
+  const jobs = useJobResults();
+  const [page, setPage] = usePagination();
+
+  if (status === Status.Loading) return <p data-testid="status">Loading</p>;
+  if (status === Status.Error) return <p data-testid="status">Error</p>;
+
+  return (
+    <div>
+      <p data-testid="page">{page}</p>
+      <ul data-testid="titles">
+        {jobs.map((job) => (
+          <li key={job.id}>{job.title}</li>
+        ))}
+      </ul>
+      <button type="button" data-testid="next" onClick={() => setPage(page + 1)}>
+        Next
+      </button>
+    </div>
+  );
+}
+
+describe("job search", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  let fetchMock: ReturnType<typeof vi.fn<Fetch>>;
+
+  const urlAt = (i: number): URL => {
+    const call = fetchMock.mock.calls[i];
+    if (call === undefined) throw new Error(`expected fetch call ${i} to exist`);
+    return new URL(String(call[0]), "http://localhost/jobs");
+  };
+
+  const titles = (): string[] =>
+    Array.from(container.querySelectorAll('[data-testid="titles"] li')).map(
+      (li) => li.textContent ?? "",
+    );
+
+  const page = (): string =>
+    container.querySelector('[data-testid="page"]')?.textContent ?? "";
+
+  /** Clicks a rendered control the way a user would. */
+  const click = async (selector: string) => {
+    const button = container.querySelector<HTMLButtonElement>(selector);
+    if (button === null) throw new Error(`no element matches ${selector}`);
+    await act(async () => {
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+  };
+
+  const remoteToggle = (): string =>
+    container.querySelector("button[aria-pressed]")?.textContent ?? "";
+
+  beforeEach(() => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    fetchMock = vi.fn<Fetch>();
+    vi.stubGlobal("fetch", fetchMock);
+    // Faithful to the backend: page 1+ is reached only via a cursor.
+    fetchMock.mockImplementation(async (input) => {
+      const u = new URL(String(input), "http://localhost/jobs");
+      const remote = u.searchParams.get("remote") === "true";
+      const cursor = u.searchParams.get("cursor");
+      if (!remote) {
+        if (cursor === null) return listResponse([apiJob("1", "Local Job A")], "cursor-page-2");
+        if (cursor === "cursor-page-2") return listResponse([apiJob("2", "Local Job B")], "cursor-page-3");
+        throw new Error(`unexpected cursor ${cursor}`);
+      }
+      if (cursor === null) return listResponse([apiJob("3", "Remote Job A")], "cursor-page-2");
+      // Any other cursor is a stale one from the previous search: the backend
+      // resumes wherever that points and the list starts mid-stream.
+      return listResponse([apiJob("4", "Head of Brand")], null);
+    });
+
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("restarts a new search at the first page instead of resuming the old cursor", async () => {
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <JobListProvider>
+            <SearchBar />
+            <Probe />
+          </JobListProvider>
+        </MemoryRouter>,
+      );
+    });
+
+    // The first search hits the API without a cursor.
+    expect(urlAt(0).searchParams.get("remote")).toBe("false");
+    expect(urlAt(0).searchParams.get("cursor")).toBe(null);
+    expect(titles()).toEqual(["Local Job A"]);
+    expect(page()).toBe("0");
+
+    // Paginate forward, the way the pagination controls do.
+    await click('[data-testid="next"]');
+    expect(urlAt(1).searchParams.get("cursor")).toBe("cursor-page-2");
+    expect(titles()).toEqual(["Local Job B"]);
+    expect(page()).toBe("1");
+
+    // Toggling "Remote" starts a new search: it must not resume from the cursor
+    // left over by the previous search — the list starts at the first remote job.
+    expect(remoteToggle()).toBe("Remote");
+    await click("button[aria-pressed]");
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(urlAt(2).searchParams.get("remote")).toBe("true");
+    expect(urlAt(2).searchParams.get("cursor")).toBe(null);
+    expect(titles()).toEqual(["Remote Job A"]);
+    expect(page()).toBe("0");
+  });
+});

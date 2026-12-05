@@ -120,7 +120,6 @@ async fn jobs_route_requires_auth_paginates_filters_and_serves_stats() -> TestRe
             assert_eq!(items2[0]["title"], "Oldest Rust Role");
             assert!(page2["next_cursor"].is_null());
 
-            // Title query is an exact match (latest-first)
             let (status, rust_jobs) = request_api(
                 &app,
                 Method::GET,
@@ -136,11 +135,22 @@ async fn jobs_route_requires_auth_paginates_filters_and_serves_stats() -> TestRe
             assert_eq!(rust_items.len(), 1);
             assert_eq!(rust_items[0]["title"], "Staff Systems Engineer");
 
-            // A keyword alone matches nothing (no partial-title match)
             let (status, keyword_jobs) =
-                request_api(&app, Method::GET, "/jobs?q=rust", Some(&cookie), None).await?;
+                request_api(&app, Method::GET, "/jobs?q=Systems", Some(&cookie), None).await?;
             assert_eq!(status, StatusCode::OK);
-            assert!(keyword_jobs["items"].as_array().ok_or("no items")?.is_empty());
+            let keyword_items = keyword_jobs["items"]
+                .as_array()
+                .ok_or("keyword items not array")?;
+            assert_eq!(keyword_items.len(), 1);
+            assert_eq!(keyword_items[0]["title"], "Staff Systems Engineer");
+
+            let (status, two_words) =
+                request_api(&app, Method::GET, "/jobs?q=staff%20rust", Some(&cookie), None).await?;
+            assert_eq!(status, StatusCode::OK);
+            assert!(
+                two_words["items"].as_array().ok_or("no items")?.is_empty(),
+                "`staff` is in no title together with `rust`"
+            );
 
             // Skills are matched against the description; any skill is enough
             let (status, rust_skills) = request_api(
@@ -177,7 +187,7 @@ async fn jobs_route_requires_auth_paginates_filters_and_serves_stats() -> TestRe
             assert_eq!(combined_skill_items[0]["title"], "Staff Systems Engineer");
             assert_eq!(combined_skill_items[1]["title"], "Oldest Rust Role");
 
-            // Exact title + skills + location + relative freshness
+            // Title + skills + location + relative freshness
             let (status, recent_berlin) = request_api(
                 &app,
                 Method::GET,

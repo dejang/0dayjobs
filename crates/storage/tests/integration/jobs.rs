@@ -1,9 +1,10 @@
 #[cfg(test)]
 mod tests {
     use chrono::{TimeDelta, Utc};
+    use diesel_async::AsyncPgConnection;
     use storage::{
         ExtractorRun, Job, JobFilter, JobPage, NewJob, NewSavedSearch, SavedSearch,
-        SavedSearchChanges,
+        SavedSearchChanges, StorageError,
     };
     use storage_testing::{TestResult, seed_user};
 
@@ -165,7 +166,6 @@ mod tests {
 
                 Job::upsert_many(&mut conn, &[rust_berlin, rust_remote, design_paris]).await?;
 
-                // Title query matches the exact title, case-insensitively.
                 let exact = JobPage::load(
                     &mut conn,
                     10,
@@ -179,7 +179,6 @@ mod tests {
                 let ids: Vec<&str> = exact.items.iter().map(|j| j.external_id.as_str()).collect();
                 assert_eq!(ids, vec!["j1"]);
 
-                // Same, with different casing, and a keyword alone matches nothing.
                 let lower = JobPage::load(
                     &mut conn,
                     10,
@@ -198,12 +197,34 @@ mod tests {
                     10,
                     None,
                     &JobFilter {
-                        query: Some("rust".into()),
+                        query: Some("engineer".into()),
                         ..JobFilter::default()
                     },
                 )
                 .await?;
-                assert!(keyword.items.is_empty());
+                let keyword_ids: Vec<&str> = keyword
+                    .items
+                    .iter()
+                    .map(|j| j.external_id.as_str())
+                    .collect();
+                assert_eq!(keyword_ids, vec!["j1", "j2"]);
+
+                let both_words = JobPage::load(
+                    &mut conn,
+                    10,
+                    None,
+                    &JobFilter {
+                        query: Some("engineer rust".into()),
+                        ..JobFilter::default()
+                    },
+                )
+                .await?;
+                let both_ids: Vec<&str> = both_words
+                    .items
+                    .iter()
+                    .map(|j| j.external_id.as_str())
+                    .collect();
+                assert_eq!(both_ids, vec!["j2"]);
 
                 // Skills are matched against the description; any skill is enough.
                 let postgres = JobPage::load(
@@ -259,7 +280,7 @@ mod tests {
                     .collect();
                 assert_eq!(whole_word_ids, vec!["j1"]);
 
-                // Exact title + skills + location + published_after narrows accurately.
+                // Title + skills + location + published_after narrows accurately.
                 let combined = JobPage::load(
                     &mut conn,
                     10,
@@ -275,6 +296,91 @@ mod tests {
                 .await?;
                 assert_eq!(combined.items.len(), 1);
                 assert_eq!(combined.items[0].external_id, "j1");
+
+                Ok(())
+            })
+            .await
+    }
+
+    async fn search_titles(
+        connection: &mut AsyncPgConnection,
+        query: &str,
+    ) -> Result<Vec<String>, StorageError> {
+        let page = JobPage::load(
+            connection,
+            10,
+            None,
+            &JobFilter {
+                query: Some(query.into()),
+                ..JobFilter::default()
+            },
+        )
+        .await?;
+        let mut ids: Vec<String> = page.items.iter().map(|j| j.external_id.clone()).collect();
+        ids.sort();
+        Ok(ids)
+    }
+
+    #[tokio::test]
+    async fn job_page_matches_a_single_title_keyword_against_every_title_containing_it()
+    -> TestResult {
+        test_database()?
+            .run(|storage| async move {
+                let mut conn = storage.connection().await?;
+                let now = Utc::now();
+
+                let titles = [
+                    ("senior-engineer", "Senior Software Engineer"),
+                    ("junior-engineer", "Junior Software Engineer"),
+                    ("eng-manager", "Engineering Manager"),
+                    ("data-analyst", "Data Analyst"),
+                    ("designer", "Product Designer"),
+                ];
+                let entries: Vec<NewJob> = titles
+                    .iter()
+                    .enumerate()
+                    .map(|(index, (external_id, title))| {
+                        let mut job = sample_job(external_id, title);
+                        job.published_at = Some(now - TimeDelta::minutes(index as i64));
+                        job
+                    })
+                    .collect();
+                Job::upsert_many(&mut conn, &entries).await?;
+
+                assert_eq!(
+                    search_titles(&mut conn, "engineer").await?,
+                    vec!["eng-manager", "junior-engineer", "senior-engineer"]
+                );
+                assert_eq!(
+                    search_titles(&mut conn, "senior").await?,
+                    vec!["senior-engineer"]
+                );
+                assert_eq!(
+                    search_titles(&mut conn, "manager").await?,
+                    vec!["eng-manager"]
+                );
+                assert_eq!(
+                    search_titles(&mut conn, "analyst").await?,
+                    vec!["data-analyst"]
+                );
+
+                assert_eq!(search_titles(&mut conn, "ENGINEER").await?.len(), 3);
+                assert_eq!(
+                    search_titles(&mut conn, "Software Engineer").await?,
+                    vec!["junior-engineer", "senior-engineer"]
+                );
+
+                let mut designer = sample_job("designer", "Product Designer");
+                designer.description = Some("We hire Rust engineers.".into());
+                designer.published_at = Some(now);
+                Job::upsert_many(&mut conn, &[designer]).await?;
+                assert!(
+                    !search_titles(&mut conn, "engineer")
+                        .await?
+                        .iter()
+                        .any(|id| id == "designer"),
+                    "the title box searches titles, not descriptions"
+                );
 
                 Ok(())
             })

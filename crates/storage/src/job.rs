@@ -66,7 +66,8 @@ pub struct JobCursor {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct JobFilter {
-    /// Exact job title (case-insensitive equality). Matches no other fields.
+    /// Words to find in the job title, case-insensitively, in any order. Matches no
+    /// other fields; use `skills` for the description.
     pub query: Option<String>,
     pub location: Option<String>,
     pub company_slug: Option<String>,
@@ -206,11 +207,9 @@ impl JobPage {
             .map(str::trim)
             .filter(|s| !s.is_empty())
         {
-            query = query.filter(
-                sql::<Bool>("lower(title) = lower(")
-                    .bind::<Text, _>(search)
-                    .sql(")"),
-            );
+            for word in search.split_whitespace() {
+                query = query.filter(jobs::title.ilike(format!("%{}%", escape_like_pattern(word))));
+            }
         }
 
         let skills: Vec<String> = {

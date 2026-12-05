@@ -172,23 +172,31 @@ interface JobResultsState {
 }
 
 class JobResultsStore extends Store<JobResultsState> {
-  private previousSearchState: SearchState | undefined;
+  private searchState: SearchState | undefined;
   constructor(initialState: JobResultsState) {
     super(initialState);
-    this.subscribeWithSelector(
-      (s) => s.page,
-      () => this.fetchJobsList(this.previousSearchState),
-    );
+  }
+
+  goToPage(page: number) {
+    const { cursor } = this.getSnapshot();
+    this.update({ page, cursor: cursor.slice(0, page + 1) });
+    void this.fetchJobsList();
   }
 
   async fetchJobsList(state?: SearchState): Promise<Job[]> {
     this.update({ status: Status.Loading });
     const snapshot = this.getSnapshot();
     // save a snapshot of the previous search criteria in case we need to redo the search
-    this.previousSearchState = state;
+    let { cursor, page } = snapshot;
+    if (state) {
+      this.searchState = state;
+      cursor = [null];
+      page = 0;
+    }
+
     try {
-      const params = new URLSearchParams(state ? serialize(state) : "");
-      const lastCursor = snapshot.cursor[snapshot.cursor.length - 1] ?? null;
+      const params = new URLSearchParams(this.searchState ? serialize(this.searchState) : "");
+      const lastCursor = cursor[cursor.length - 1] ?? null;
       if (lastCursor !== null) {
         params.set("cursor", lastCursor);
       }
@@ -215,8 +223,9 @@ class JobResultsStore extends Store<JobResultsState> {
         status: Status.Idle,
         selectedJob,
         jobs,
-        cursor: [...snapshot.cursor, list.next_cursor],
+        cursor: [...cursor, list.next_cursor],
         hasNext: list.next_cursor !== null,
+        page,
       });
       return jobs;
     } catch (e) {
@@ -274,13 +283,11 @@ export const useSelectedJob = createHook(
 
 export const useTotalCount = createSelectorHook(jobResultsStore, (s) => s.jobs.length);
 
-export const usePagination = createHook(
-  jobResultsStore,
-  (s) => s.page,
-  (v: number, snapshot: JobResultsState): Partial<JobResultsState> => {
-    const cursor = v < snapshot.page ? snapshot.cursor.slice(0, snapshot.cursor.length - 2) : snapshot.cursor;
-    return { page: v, cursor };
-  },
-);
+const usePage = createSelectorHook(jobResultsStore, (s) => s.page);
+
+export function usePagination(): [number, (page: number) => void] {
+  const page = usePage();
+  return [page, useCallback((p: number) => jobResultsStore.goToPage(p), [])];
+}
 
 export const useMoreResults = createSelectorHook(jobResultsStore, (s) => s.hasNext);
