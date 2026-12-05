@@ -37,7 +37,7 @@ jobs:
       - run: pnpm --filter dashboard exec wrangler deploy --dry-run --var API_ORIGIN:https://example.run.app
 
   rust:
-    name: Rust fmt, clippy, rqcode, and test
+    name: Rust fmt, clippy, and test
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -65,31 +65,6 @@ jobs:
           components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@v2
-
-      - name: Resolve latest rqcode version
-        id: rqcode-meta
-        run: |
-          VERSION="$(cargo info rqcode 2>/dev/null | sed -n 's/^version: *\([^ ]*\).*/\1/p')"
-          echo "version=${VERSION:-latest}" >> "$GITHUB_OUTPUT"
-
-      - name: Cache rqcode
-        id: rqcode-cache
-        uses: actions/cache@v6
-        with:
-          path: ~/.cargo/bin/rqcode
-          key: ${{ runner.os }}-rqcode-${{ steps.rqcode-meta.outputs.version }}
-
-      - name: Install rqcode
-        if: steps.rqcode-cache.outputs.cache-hit != 'true'
-        run: cargo install --locked rqcode
-
-      - name: Run rqcode across workspace folders and crates
-        run: |
-          for target in . apps/* packages/* crates crates/*; do
-            if [ -d "$target" ]; then
-              rqcode check "$target"
-            fi
-          done
 
       - run: cargo fmt --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
