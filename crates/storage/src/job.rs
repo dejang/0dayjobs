@@ -322,6 +322,10 @@ impl JobPage {
             None
         };
 
-        Ok(Self { items, next_cursor, total_count })
+        Ok(Self {
+            items,
+            next_cursor,
+            total_count,
+        })
     }
 }
