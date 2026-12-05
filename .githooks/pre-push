@@ -1,0 +1,21 @@
+#!/bin/sh
+set -e
+
+echo "Running formatters and fixable lints..."
+cargo fmt --all
+pnpm -r --if-present lint:fix
+
+if ! git diff --quiet; then
+  echo ""
+  echo "Fixes were applied to your working tree:"
+  git diff --stat
+  echo ""
+  echo "Commit these changes, then push again."
+  exit 1
+fi
+
+echo "Running linters..."
+cargo clippy --workspace --all-targets -- -D warnings
+pnpm -r --if-present lint
+
+echo "Pre-push checks passed."

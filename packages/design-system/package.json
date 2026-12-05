@@ -57,7 +57,8 @@
     "check": "publint run --strict --pack npm",
     "playground": "vite",
     "playground:build": "vite build",
-    "playground:preview": "vite preview"
+    "playground:preview": "vite preview",
+    "lint:fix": "oxlint --fix"
   },
   "peerDependencies": {
     "react": "^19.0.0",
