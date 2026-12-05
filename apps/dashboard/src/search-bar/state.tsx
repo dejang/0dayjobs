@@ -39,37 +39,17 @@ class SearchStore extends Store<SearchState> {
     super(initial);
     this.onSearch = onSearch;
 
-    this.subscribeWithSelector(
-      (s) => s.isSearching,
-      () => {
-        const snapshot = this.getSnapshot();
-        this.onSearch(snapshot).then(() => this.update({ isSearching: false }));
-      },
-    );
-
-    this.subscribeWithSelector(
-      (s) => s.datePosted,
-      () => {
-        const snapshot = this.getSnapshot();
-        this.onSearch(snapshot).then(() => this.update({ isSearching: false }));
-      },
-    );
-
-    this.subscribeWithSelector(
-      (s) => s.remote,
-      () => {
-        const snapshot = this.getSnapshot();
-        this.onSearch(snapshot).then(() => this.update({ isSearching: false }));
-      },
-    );
-
-    this.subscribeWithSelector(
-      (s) => s.skills,
-      () => {
-        const snapshot = this.getSnapshot();
-        this.onSearch(snapshot).then(() => this.update({ isSearching: false }));
-      },
-    );
+    for (const key of ["isSearching", "datePosted", "remote", "skills"] as const) {
+      this.subscribeWithSelector(
+        (s) => s[key],
+        () => {
+          const snapshot = this.getSnapshot();
+          this.onSearch(snapshot)
+            .catch(() => {})
+            .finally(() => this.update({ isSearching: false }));
+        },
+      );
+    }
   }
 }
 
