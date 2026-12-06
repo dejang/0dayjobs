@@ -5,7 +5,7 @@ use diesel::{
     dsl::sql,
     pg::Pg,
     prelude::*,
-    sql_types::{Bool, Nullable, Timestamptz},
+    sql_types::{Array, Bool, Nullable, Text, Timestamptz},
     upsert::excluded,
 };
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
@@ -66,35 +66,19 @@ pub struct JobCursor {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct JobFilter {
-    /// Words to find in the job title, case-insensitively, in any order. Matches no
-    /// other fields; use `skills` for the description.
     pub query: Option<String>,
     pub location: Option<String>,
     pub company_slug: Option<String>,
     pub provider: Option<String>,
     pub remote_only: bool,
     pub published_after: Option<DateTime<Utc>>,
-    /// Skills to match against the description; a job matches when at least one appears.
     pub skills: Vec<String>,
 }
 
-/// Escapes `\`, `%` and `_` so `raw` can be used inside an ILIKE pattern.
 fn escape_like_pattern(raw: &str) -> String {
     raw.replace('\\', "\\\\")
         .replace('%', "\\%")
         .replace('_', "\\_")
-}
-
-/// Escapes regex metacharacters so a skill is matched literally.
-fn escape_regex(raw: &str) -> String {
-    let mut out = String::new();
-    for ch in raw.chars() {
-        if "\\.^$*+?()[]{}|".contains(ch) {
-            out.push('\\');
-        }
-        out.push(ch);
-    }
-    out
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -122,7 +106,6 @@ impl Job {
             return Ok(Vec::new());
         }
 
-        // Postgres rejects ON CONFLICT DO UPDATE if one batch contains duplicate conflict keys.
         let mut deduped: HashMap<(&str, &str, &str), &NewJob> =
             HashMap::with_capacity(entries.len());
         for entry in entries {
@@ -230,16 +213,13 @@ impl JobPage {
             out
         };
 
-        if !skills.is_empty() {
-            let condition = skills
-                .iter()
-                .map(|skill| {
-                    let pattern = format!("\\y{}\\y", escape_regex(skill));
-                    format!("description ~* '{}'", pattern.replace('\'', "''"))
-                })
-                .collect::<Vec<_>>()
-                .join(" OR ");
-            query = query.filter(sql::<Bool>(&format!("({condition})")));
+        let has_skills = !skills.is_empty();
+        if has_skills {
+            query = query.filter(
+                sql::<Bool>("jobs_description_tsvector(description) @@ jobs_skills_tsquery(")
+                    .bind::<Array<Text>, _>(skills)
+                    .sql(")"),
+            );
         }
 
         if let Some(location) = filter
@@ -288,6 +268,13 @@ impl JobPage {
         }
 
         let total_count = query.clone().count().get_result::<i64>(connection).await?;
+        if total_count == 0 {
+            return Ok(Self {
+                items: Vec::new(),
+                next_cursor: None,
+                total_count: 0,
+            });
+        }
 
         if let Some(cursor) = after {
             let sort_at = coalesce(jobs::published_at, jobs::created_at);
@@ -299,11 +286,19 @@ impl JobPage {
         }
 
         let page_size = usize::try_from(limit).unwrap_or(usize::MAX);
-        let mut items: Vec<Job> = query
-            .order((
+        let query = if has_skills {
+            query.order((
+                sql::<Timestamptz>("COALESCE(published_at, created_at) + interval '0 seconds'")
+                    .desc(),
+                jobs::id.desc(),
+            ))
+        } else {
+            query.order((
                 coalesce(jobs::published_at, jobs::created_at).desc(),
                 jobs::id.desc(),
             ))
+        };
+        let mut items: Vec<Job> = query
             .limit(limit.saturating_add(1))
             .select(Job::as_select())
             .load(connection)
