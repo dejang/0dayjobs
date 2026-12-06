@@ -5,7 +5,7 @@ use diesel::{
     dsl::sql,
     pg::Pg,
     prelude::*,
-    sql_types::{Bool, Nullable, Text, Timestamptz},
+    sql_types::{Bool, Nullable, Timestamptz},
     upsert::excluded,
 };
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
@@ -231,18 +231,15 @@ impl JobPage {
         };
 
         if !skills.is_empty() {
-            // Match whole words only, so `rust` does not match `trusted`. The
-            // boundaries are Unicode word chars, then the skill, then a boundary.
-            let pattern = skills
+            let condition = skills
                 .iter()
-                .map(|skill| format!("([^[:alnum:]_]|^){}([^[:alnum:]_]|$)", escape_regex(skill)))
+                .map(|skill| {
+                    let pattern = format!("\\y{}\\y", escape_regex(skill));
+                    format!("description ~* '{}'", pattern.replace('\'', "''"))
+                })
                 .collect::<Vec<_>>()
-                .join("|");
-            query = query.filter(
-                sql::<Bool>("(description ~* ")
-                    .bind::<Text, _>(pattern)
-                    .sql(")"),
-            );
+                .join(" OR ");
+            query = query.filter(sql::<Bool>(&format!("({condition})")));
         }
 
         if let Some(location) = filter
