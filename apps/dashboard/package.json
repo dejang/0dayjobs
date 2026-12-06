@@ -1,6 +1,6 @@
 {
   "name": "dashboard",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "The 0dayjobs web app: one bundle, the landing page and the jobs app.",
   "private": true,
   "license": "AGPL-3.0-only",
